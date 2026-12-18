@@ -1,0 +1,310 @@
+<!doctype html>
+<html lang="th">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>เบิก-จ่ายเครื่องมือวัด</title>
+<style>
+:root{--bg:#eef2f6;--card:#fff;--fg:#13263a;--muted:#586a7e;--line:#d3dde7;--accent:#1257a8;--err:#b3261e}
+*{box-sizing:border-box}[hidden]{display:none!important}
+body{margin:0;background:var(--bg);color:var(--fg);font:15px/1.5 'Sarabun','Leelawadee UI',Tahoma,sans-serif}
+main{max-width:1180px;margin:0 auto;padding:16px;display:flex;flex-direction:column;gap:14px}
+h1{font-size:22px;margin:0}h2{font-size:17px;margin:0}p{margin:0}
+section,#login{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;display:flex;flex-direction:column;gap:12px;min-width:0}
+#login{width:min(360px,calc(100% - 32px));margin:8vh auto}
+.fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:12px}
+label{display:flex;flex-direction:column;gap:3px;font-weight:600;font-size:13px}
+input,select,button{font:inherit;color:inherit;border:1px solid var(--line);border-radius:7px;background:#fff;padding:7px 10px;min-height:40px;max-width:100%}
+label input,label select{width:100%;font-weight:400;font-size:15px}
+input[readonly]{background:var(--bg)}
+button{cursor:pointer;font-weight:600}
+:focus-visible{outline:3px solid var(--accent);outline-offset:1px}
+.primary{background:var(--accent);border-color:var(--accent);color:#fff}
+.danger{color:var(--err);border-color:var(--err)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.grow{flex:1 1 200px}
+.muted{color:var(--muted)}.warn{color:var(--err)}
+.code{font-weight:700;color:var(--accent);white-space:nowrap}
+.pill{display:inline-block;padding:1px 10px;border-radius:99px;font-weight:600;font-size:13px;white-space:nowrap;color:#8a4b00;background:#ffedcc}
+.pill.done{color:#11603a;background:#d8f2e3}
+.scroll{overflow:auto;max-height:520px}
+table{width:100%;border-collapse:collapse;font-size:14px}
+th,td{text-align:left;padding:7px 8px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:12px;color:var(--muted);white-space:nowrap}
+td button{min-height:32px;padding:1px 10px;white-space:nowrap}
+td .row{flex-wrap:nowrap}
+dialog{border:1px solid var(--line);border-radius:12px;padding:20px;width:min(400px,calc(100vw - 32px));color:var(--fg)}
+dialog::backdrop{background:rgba(5,15,25,.55)}
+dialog p{margin:8px 0 16px}
+</style>
+</head>
+<body>
+
+<form id="login">
+  <h1>เบิก-จ่ายเครื่องมือวัด</h1>
+  <label>ผู้ใช้งาน<select id="who"></select></label>
+  <label>รหัส PIN<input id="pin" type="password" inputmode="numeric" autocomplete="off"></label>
+  <label class="newpin" hidden>ตั้ง PIN ใหม่ (ตัวเลข 4-8 หลัก)<input id="pin1" type="password" inputmode="numeric" autocomplete="off"></label>
+  <label class="newpin" hidden>ยืนยัน PIN ใหม่<input id="pin2" type="password" inputmode="numeric" autocomplete="off"></label>
+  <button class="primary">เข้าใช้งาน</button>
+  <p id="loginErr" class="warn" role="alert"></p>
+  <p class="muted">เข้าครั้งแรกใช้ PIN 1234 แล้วระบบจะให้ตั้งใหม่</p>
+</form>
+
+<main id="app" hidden>
+  <header class="row">
+    <div class="grow"><h1>ประวัติการเบิก-จ่าย เครื่องมือวัด</h1><p class="muted" id="count"></p></div>
+    <span id="me"></span><button id="logout">ออกจากระบบ</button>
+  </header>
+  <p id="storeWarn" class="warn" role="alert"></p>
+
+  <section>
+    <div class="row"><h2 id="formTitle">บันทึกการเบิก</h2><span class="code" id="nextCode"></span></div>
+    <form id="form" novalidate>
+      <div class="fields">
+        <label>ชื่อเครื่องมือ *<select id="tool"></select></label>
+        <label>S/N Number *<input id="sn" list="snList" autocomplete="off"><datalist id="snList"></datalist></label>
+        <label>ID No.<input id="idno" readonly></label>
+        <label>ผู้เบิก *<input id="borrower"></label>
+        <label>วันที่เบิก *<input id="out" type="date"></label>
+        <label>วันที่คืน<input id="back" type="date"></label>
+        <label>สถานะ<span><span id="preview" class="pill">ยังไม่คืน</span></span></label>
+        <label>ผู้ตรวจสอบ<input id="checker"></label>
+        <label>หมายเหตุ<input id="note"></label>
+      </div>
+      <p id="hint" role="status" style="margin-top:8px"></p>
+      <div class="row" style="margin-top:8px"><button class="primary" id="saveBtn">บันทึกรายการ</button><button type="button" id="cancel" hidden>ยกเลิกการแก้ไข</button><span id="msg" role="status"></span><span id="err" class="warn" role="alert"></span></div>
+    </form>
+  </section>
+
+  <section>
+    <div class="row"><h2>รายการเบิก-คืน</h2><input id="q" type="search" class="grow" placeholder="ค้นหารหัส ชื่อ S/N ID ผู้เบิก"><select id="filter"><option value="">ทุกสถานะ</option><option value="open">ยังไม่คืน</option><option value="done">คืนแล้ว</option></select><button id="csv">ส่งออก CSV</button></div>
+    <div class="scroll"><table><thead><tr><th>รหัสเอกสาร</th><th>ชื่อเครื่องมือ</th><th>S/N</th><th>ID No.</th><th>ผู้เบิก</th><th>วันที่เบิก</th><th>วันที่คืน</th><th>สถานะ</th><th>ผู้ตรวจสอบ</th><th>หมายเหตุ</th><th></th></tr></thead><tbody id="rows"></tbody></table></div>
+    <p class="muted" id="empty">ไม่พบรายการ</p>
+  </section>
+
+  <section class="admin">
+    <h2>ฐานข้อมูลเครื่องมือวัด <span class="muted" id="toolCount"></span></h2>
+    <div class="row"><label>อัปเดตจากไฟล์ Excel บัญชีรายชื่อ (.xlsx)<input type="file" id="xlsx" accept=".xlsx"></label><input id="tq" type="search" class="grow" placeholder="ค้นหาเครื่องมือ"></div>
+    <div class="scroll"><table><thead><tr><th>ID No.</th><th>ชื่อเครื่องมือ</th><th>S/N</th><th>สถานะเครื่องมือ</th><th>ครบกำหนดสอบเทียบ</th></tr></thead><tbody id="tRows"></tbody></table></div>
+  </section>
+
+  <section class="admin">
+    <h2>ผู้ใช้งาน</h2>
+    <div id="users" class="fields"></div>
+    <h2>สำรองข้อมูล</h2>
+    <div class="row"><button id="backup">ดาวน์โหลดไฟล์สำรอง</button><label>กู้คืนจากไฟล์สำรอง<input type="file" id="restore" accept=".json"></label></div>
+  </section>
+  <p class="muted">ข้อมูลเก็บในเบราว์เซอร์ของเครื่องนี้ ควรดาวน์โหลดไฟล์สำรองสม่ำเสมอ</p>
+</main>
+
+<dialog id="dlg"><h2>ยืนยัน</h2><p id="dlgText"></p><div class="row" style="justify-content:flex-end"><button id="no" autofocus>ยกเลิก</button><button id="yes" class="danger">ยืนยัน</button></div></dialog>
+
+<script>
+const SEED={"tools": [{"name": "เครื่องชั่งดิจิตอล 300 kg", "sn": "2025120298", "idno": "AYF-002", "status": "กำลังใช้งาน", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 300 kg", "sn": "2025120295", "idno": "AYF-020", "status": "พร้อมใช้งาน", "due": "2026-09-15"}, {"name": "เครื่องชั่งดิจิตอล 150 kg", "sn": "2025120274", "idno": "AYF-021", "status": "กำลังใช้งาน", "due": "2026-09-15"}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "E03115226", "idno": "AYF-022", "status": "กำลังใช้งาน", "due": "2026-09-15"}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "2503039", "idno": "AYF-019", "status": "กำลังใช้งาน", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "E03115219", "idno": "AYF-017", "status": "กำลังใช้งาน", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "E03115225", "idno": "AYF-008", "status": "กำลังใช้งาน", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "68011020", "idno": "AYF-015", "status": "กำลังใช้งาน", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "E03115203", "idno": "AYF-016", "status": "กำลังใช้งาน", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 7.5 kg", "sn": "E03115135", "idno": "AYF-023", "status": "กำลังใช้งาน", "due": "2026-09-15"}, {"name": "เครื่องชั่งดิจิตอล 7.5 kg", "sn": "E03115165", "idno": "AYF-007", "status": "กำลังใช้งาน", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 7.5 kg", "sn": "E03115176", "idno": "AYF-013", "status": "กำลังใช้งาน", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "E03115202", "idno": "AYF-011", "status": "กำลังใช้งาน", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "E03115206", "idno": "AYF-006", "status": "กำลังใช้งาน", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 7.5 kg", "sn": "E03115173", "idno": "AYF-012", "status": "กำลังใช้งาน", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 7.5 kg", "sn": "E03115164", "idno": "AYF-003", "status": "กำลังใช้งาน", "due": ""}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "68011018", "idno": "AYF-018", "status": "กำลังใช้งาน", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "68011033", "idno": "AYF-014", "status": "กำลังใช้งาน", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 3000 g", "sn": "E03115922", "idno": "AYF-024", "status": "กำลังใช้งาน", "due": "2027-05-14"}, {"name": "เครื่องชั่งดิจิตอล 3000 g", "sn": "E03115926", "idno": "AYF-001", "status": "กำลังใช้งาน", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "2509130", "idno": "AYF-025", "status": "กำลังใช้งาน", "due": "2027-05-14"}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "2503073", "idno": "AYF-005", "status": "กำลังใช้งาน", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "68011029", "idno": "AYF-010", "status": "ชำรุด", "due": "2027-11-18"}, {"name": "เครื่องชั่งดิจิตอล 7.5 kg", "sn": "E03115147", "idno": "AYF-004", "status": "พร้อมใช้งาน", "due": "2027-11-18"}, {"name": "THERMOMETER", "sn": "85324331/0924", "idno": "", "status": "ชำรุด", "due": "2027-02-12"}, {"name": "THERMOMETER", "sn": "85323035/0924", "idno": "", "status": "กำลังใช้งาน", "due": "2026-09-15"}, {"name": "THERMOMETER", "sn": "85323106/0924", "idno": "", "status": "ชำรุด", "due": "2027-02-12"}, {"name": "THERMOMETER", "sn": "85357461/1124", "idno": "", "status": "กำลังใช้งาน", "due": "2027-02-12"}, {"name": "THERMOMETER", "sn": "85323063/0924", "idno": "", "status": "ชำรุด", "due": "2027-02-12"}, {"name": "THERMOMETER", "sn": "85323079/0924", "idno": "", "status": "ชำรุด", "due": "2027-02-12"}, {"name": "THERMOMETER", "sn": "85701140/0425", "idno": "", "status": "ชำรุด", "due": "2027-02-12"}, {"name": "THERMOMETER", "sn": "", "idno": "", "status": "ชำรุด", "due": "2027-02-12"}, {"name": "THERMOMETER", "sn": "86101978/1025", "idno": "", "status": "ชำรุด", "due": "2027-07-18"}, {"name": "THERMOMETER", "sn": "86101986/1025", "idno": "", "status": "ชำรุด", "due": "2027-07-18"}, {"name": "THERMOMETER", "sn": "86103756/1025", "idno": "", "status": "กำลังใช้งาน", "due": "2027-07-18"}, {"name": "INFRARED THERMOMETER", "sn": "71572671WS", "idno": "", "status": "กำลังใช้งาน", "due": "2027-07-04"}, {"name": "ตุ้มน้ำหนัก 100 g.", "sn": "S100G60-26", "idno": "", "status": "ชำรุด", "due": "2027-05-19"}, {"name": "ตุ้มน้ำหนัก 200 g.", "sn": "S200G58-26", "idno": "", "status": "ชำรุด", "due": "2027-05-19"}, {"name": "ตุ้มน้ำหนัก 1 กก", "sn": "-", "idno": "", "status": "ชำรุด", "due": "2026-09-15"}, {"name": "ตุ้มน้ำหนัก 5 กก", "sn": "-", "idno": "", "status": "ชำรุด", "due": "2026-09-15"}, {"name": "ตุ้มน้ำหนัก 10 กก", "sn": "-", "idno": "", "status": "พร้อมใช้งาน", "due": "2026-09-15"}, {"name": "ตุ้มน้ำหนัก 20 กก", "sn": "69-210019-1", "idno": "", "status": "พร้อมใช้งาน", "due": "2027-01-28"}, {"name": "ตุ้มน้ำหนัก 20 กก", "sn": "69-210019-2", "idno": "", "status": "พร้อมใช้งาน", "due": "2027-01-28"}, {"name": "ตุ้มน้ำหนัก 20 กก", "sn": "69-210019-3", "idno": "", "status": "พร้อมใช้งาน", "due": "2027-01-28"}, {"name": "ตุ้มน้ำหนัก 20 กก", "sn": "69-210019-4", "idno": "", "status": "พร้อมใช้งาน", "due": "2027-01-28"}, {"name": "ตุ้มน้ำหนัก 20 กก", "sn": "69-210019-5", "idno": "", "status": "พร้อมใช้งาน", "due": "2027-01-28"}, {"name": "Pressure Gauge", "sn": "-", "idno": "", "status": "พร้อมใช้งาน", "due": "2027-02-12"}, {"name": "Pressure Gauge", "sn": "-", "idno": "", "status": "พร้อมใช้งาน", "due": "2027-02-12"}, {"name": "Liquid Flowmeter", "sn": "-", "idno": "", "status": "ไม่ทราบสถานะ", "due": "2027-02-12"}, {"name": "Liquid Flowmeter", "sn": "-", "idno": "", "status": "ไม่ทราบสถานะ", "due": "2027-02-12"}, {"name": "Liquid Flowmeter", "sn": "-", "idno": "", "status": "ไม่ทราบสถานะ", "due": "2027-02-12"}, {"name": "Stop Watch", "sn": "-", "idno": "", "status": "พร้อมใช้งาน", "due": "2027-03-13"}, {"name": "Stop Watch", "sn": "-", "idno": "", "status": "พร้อมใช้งาน", "due": "2027-03-13"}, {"name": "Stop Watch", "sn": "-", "idno": "", "status": "พร้อมใช้งาน", "due": "2027-03-13"}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "2503037", "idno": "AYF-026", "status": "ชำรุด", "due": "2026-09-15"}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "2503172", "idno": "AYF-027", "status": "ชำรุด", "due": "2026-09-15"}, {"name": "เครื่องชั่งดิจิตอล 7.5 kg", "sn": "E03115136", "idno": "AYF-028", "status": "ไม่ทราบสถานะ", "due": "2026-09-15"}, {"name": "เครื่องชั่งดิจิตอล 7.5 kg", "sn": "E03115138", "idno": "AYF-029", "status": "ชำรุด", "due": "2026-09-15"}, {"name": "เครื่องชั่งดิจิตอล 7.5 kg", "sn": "E03115140", "idno": "AYF-030", "status": "ชำรุด", "due": "2026-09-15"}, {"name": "เครื่องชั่งดิจิตอล 7.5 kg", "sn": "E03115143", "idno": "AYF-031", "status": "ชำรุด", "due": "2026-09-15"}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "68011017", "idno": "AYF-032", "status": "ชำรุด", "due": ""}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "68011019", "idno": "AYF-033", "status": "ชำรุด", "due": ""}, {"name": "เครื่องชั่งดิจิตอล 15 kg", "sn": "68011030", "idno": "AYF-034", "status": "ชำรุด", "due": ""}, {"name": "เครื่องชั่งดิจิตอล 3000 g", "sn": "E03115904", "idno": "AYF-035", "status": "ไม่ทราบสถานะ", "due": "2027-05-14"}, {"name": "เครื่องชั่งดิจิตอล 3000 g", "sn": "E03115914", "idno": "AYF-036", "status": "พร้อมใช้งาน", "due": "2027-05-14"}, {"name": "เครื่องชั่งดิจิตอล 3000 g", "sn": "E03115919", "idno": "AYF-037", "status": "ไม่ทราบสถานะ", "due": "2027-05-14"}, {"name": "เครื่องชั่งดิจิตอล 3000 g", "sn": "E03115131", "idno": "AYF-009", "status": "ไม่ทราบสถานะ", "due": "2027-11-18"}], "recs": {"BR-001": {"tool": "เครื่องชั่งดิจิตอล 15 kg", "sn": "E03115226", "idno": "AYF-022", "borrower": "ฮาซัน", "out": "2026-12-07", "back": "", "checker": "ศิริวัฒน์", "note": "", "by": "u0"}, "BR-002": {"tool": "เครื่องชั่งดิจิตอล 7.5 kg", "sn": "E03115164", "idno": "AYF-003", "borrower": "ใจ", "out": "2026-12-17", "back": "", "checker": "ศิริวัฒน์", "note": "", "by": "u0"}}};
+const KEY='md-loan-app-v1', $=id=>document.getElementById(id);
+const F=['tool','sn','idno','borrower','out','back','checker','note'];
+const hash=s=>{let h=2166136261;for(const c of 'md:'+s){h^=c.charCodeAt(0);h=Math.imul(h,16777619)}return (h>>>0).toString(36)};
+const fresh=()=>({users:['ผู้ดูแล','ผู้ใช้งาน 1','ผู้ใช้งาน 2','ผู้ใช้งาน 3'].map((name,i)=>({id:'u'+i,name,admin:i===0,pin:hash('1234'),must:true})),tools:SEED.tools,recs:SEED.recs});
+const valid=d=>d&&Array.isArray(d.users)&&d.users.length===4&&d.users.some(u=>u.admin)&&Array.isArray(d.tools)&&d.recs&&typeof d.recs==='object';
+let data, me=null, editing=null, storeOk=true;
+function load(){try{const d=JSON.parse(localStorage.getItem(KEY));data=valid(d)?d:fresh()}catch(e){data=fresh();storeOk=false}}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(data));storeOk=true}catch(e){storeOk=false}$('storeWarn').textContent=storeOk?'':'เบราว์เซอร์นี้บันทึกข้อมูลไม่ได้ ข้อมูลจะหายเมื่อปิดหน้า กรุณาเปิดด้วย Chrome หรือ Edge บนคอมพิวเตอร์'}
+
+const norm=v=>String(v||'').trim().toUpperCase(), realSn=v=>!['','-'].includes(norm(v));
+const findTool=sn=>realSn(sn)?data.tools.find(t=>norm(t.sn)===norm(sn)):undefined;
+const blocked=t=>t&&['ชำรุด','ไม่ทราบสถานะ'].includes(t.status);
+const today=()=>{const d=new Date();return new Date(d-d.getTimezoneOffset()*60000).toISOString().slice(0,10)};
+const day=s=>s?new Date(s+'T00:00').toLocaleDateString('th-TH',{day:'numeric',month:'short',year:'numeric'}):'-';
+const code=n=>'BR-'+String(n).padStart(3,'0');
+const nextCode=()=>{let n=1;while(data.recs[code(n)])n++;return code(n)};
+const codes=()=>Object.keys(data.recs).sort((a,b)=>+b.slice(3)- +a.slice(3));
+const mine=r=>me.admin||r.by===me.id;
+function el(tag,text,cls){const e=document.createElement(tag);if(text!=null)e.textContent=text;if(cls)e.className=cls;return e}
+function row(cells){const tr=el('tr');for(const c of cells){const td=el('td');td.append(c);tr.append(td)}return tr}
+
+let action=null;
+function confirmBox(text,run){action=run;$('dlgText').textContent=text;$('dlg').showModal()}
+$('no').onclick=()=>$('dlg').close();
+$('yes').onclick=()=>{$('dlg').close();action()};
+
+/* ---------- login ---------- */
+function showLogin(){
+  me=null;$('app').hidden=true;$('login').hidden=false;$('login').reset();$('loginErr').textContent='';
+  $('who').replaceChildren(...data.users.map(u=>new Option(u.name,u.id)));
+  document.querySelectorAll('.newpin').forEach(e=>e.hidden=true);
+}
+$('who').onchange=()=>{document.querySelectorAll('.newpin').forEach(e=>e.hidden=true);$('pin').value='';$('loginErr').textContent=''};
+$('login').onsubmit=e=>{
+  e.preventDefault();load();
+  const u=data.users.find(x=>x.id===$('who').value);
+  if(!u||u.pin!==hash($('pin').value)){$('loginErr').textContent='PIN ไม่ถูกต้อง';return}
+  if(u.must){
+    const boxes=document.querySelectorAll('.newpin');
+    if(boxes[0].hidden){boxes.forEach(x=>x.hidden=false);$('loginErr').textContent='กรุณาตั้ง PIN ใหม่';$('pin1').focus();return}
+    const a=$('pin1').value;
+    if(!/^\d{4,8}$/.test(a)||a==='1234'){$('loginErr').textContent='PIN ใหม่ต้องเป็นตัวเลข 4-8 หลัก และไม่ใช่ 1234';return}
+    if(a!==$('pin2').value){$('loginErr').textContent='PIN ใหม่ทั้งสองช่องไม่ตรงกัน';return}
+    u.pin=hash(a);u.must=false;save();
+  }
+  me=u;$('login').hidden=true;$('app').hidden=false;
+  $('me').textContent=u.name+(u.admin?' (สิทธิ์ผู้ดูแล)':'');
+  document.querySelectorAll('.admin').forEach(x=>x.hidden=!u.admin);
+  $('msg').textContent='';$('q').value='';$('filter').value='';reset();renderTools();renderUsers();save();
+};
+$('logout').onclick=showLogin;
+
+/* ---------- form ---------- */
+function options(v){
+  if(v===undefined)v=$('tool').value;
+  const list=[...new Set(data.tools.map(t=>t.name))].sort((a,b)=>a.localeCompare(b,'th'));
+  if(v&&!list.includes(v))list.push(v);
+  $('tool').replaceChildren(new Option('— เลือกเครื่องมือ —',''),...list.map(n=>new Option(n,n)));
+  $('tool').value=v;
+  $('snList').replaceChildren(...data.tools.filter(t=>realSn(t.sn)&&(!v||t.name===v)).map(t=>new Option(t.sn)));
+}
+function match(){
+  const sn=$('sn').value, t=findTool(sn), old=editing&&data.recs[editing];
+  $('idno').value=t?t.idno:(old&&norm(old.sn)===norm(sn)?old.idno:'');
+  if(t)options(t.name);
+  const late=t&&t.due&&t.due<today();
+  $('hint').textContent=!realSn(sn)?'':!t?'ไม่พบ S/N นี้ในฐานข้อมูล':['พบในฐานข้อมูล',t.idno?'':'ไม่มี ID No.',t.status&&'สถานะ: '+t.status,t.due&&(late?'เกินกำหนดสอบเทียบ ':'สอบเทียบถึง ')+day(t.due)].filter(Boolean).join(' · ');
+  $('hint').className=t&&(blocked(t)||late)?'warn':'muted';
+}
+function preview(){const d=!!$('back').value;$('preview').textContent=d?'คืนแล้ว':'ยังไม่คืน';$('preview').className='pill'+(d?' done':'')}
+function reset(){
+  editing=null;$('form').reset();options('');$('out').value=today();$('borrower').value=me.admin?'':me.name;
+  $('formTitle').textContent='บันทึกการเบิก';$('saveBtn').textContent='บันทึกรายการ';$('cancel').hidden=true;$('err').textContent='';match();preview();render();
+}
+function edit(c,giveBack){
+  reset();editing=c;const r=data.recs[c];options(r.tool);F.forEach(k=>$(k).value=r[k]||'');match();
+  if(giveBack){$('back').value=today()<r.out?r.out:today();if(!r.checker)$('checker').value=me.name}
+  /* a user returning someone else's item may only fill the return fields */
+  const lock=!mine(r);
+  ['tool','sn','borrower','out','note'].forEach(k=>$(k).disabled=lock);
+  $('formTitle').textContent=giveBack?'รับคืนเครื่องมือ':'แก้ไขรายการ';$('saveBtn').textContent=giveBack?'ยืนยันการคืน':'บันทึกการแก้ไข';$('cancel').hidden=false;
+  preview();$('nextCode').textContent=c;$('msg').textContent='';$('form').scrollIntoView({block:'center'});
+}
+const unlock=()=>['tool','sn','borrower','out','note'].forEach(k=>$(k).disabled=false);
+$('form').addEventListener('reset',unlock);
+$('form').onsubmit=e=>{
+  e.preventDefault();load();match();
+  const d={};F.forEach(k=>d[k]=$(k).value.trim());
+  const fail=t=>{$('err').textContent=t;$('msg').textContent=''};
+  if(!d.tool||!d.sn||!d.borrower||!d.out)return fail('กรุณากรอกช่องที่มี * ให้ครบ');
+  if(d.back&&d.back<d.out)return fail('วันที่คืนต้องไม่ก่อนวันที่เบิก');
+  if(editing&&!data.recs[editing])return fail('รายการนี้ถูกลบไปแล้ว');
+  const dup=codes().find(c=>c!==editing&&!data.recs[c].back&&realSn(d.sn)&&norm(data.recs[c].sn)===norm(d.sn));
+  if(dup&&!d.back)return fail(`S/N นี้ยังไม่คืน (${dup})`);
+  const t=findTool(d.sn);
+  if(!editing&&!d.back&&blocked(t))return fail(`เครื่องมือนี้มีสถานะ "${t.status}" เบิกไม่ได้`);
+  const c=editing||nextCode();
+  data.recs[c]={...d,by:editing?data.recs[c].by:me.id};save();
+  reset();$('msg').textContent='บันทึก '+c+' แล้ว';
+};
+$('sn').oninput=match;
+$('tool').onchange=()=>{const t=findTool($('sn').value);if(t&&t.name!==$('tool').value)$('sn').value='';options();match()};
+$('back').oninput=preview;$('cancel').onclick=()=>{reset();$('msg').textContent=''};
+
+/* ---------- history ---------- */
+function shown(){
+  const q=$('q').value.trim().toLowerCase(), f=$('filter').value;
+  return codes().filter(c=>{const r=data.recs[c];
+    if(f==='open'&&r.back||f==='done'&&!r.back)return false;
+    return !q||[c,r.tool,r.sn,r.idno,r.borrower].join(' ').toLowerCase().includes(q)});
+}
+function render(){
+  const all=codes(), open=all.filter(c=>!data.recs[c].back).length, list=shown();
+  $('count').textContent=`ทั้งหมด ${all.length} รายการ · ยังไม่คืน ${open} · คืนแล้ว ${all.length-open}`;
+  $('nextCode').textContent=editing||nextCode();
+  $('rows').replaceChildren(...list.map(c=>{const r=data.recs[c], box=el('span',null,'row');
+    const btn=(t,cls,fn)=>{const b=el('button',t,cls);b.onclick=fn;box.append(b)};
+    if(!r.back)btn('รับคืน','primary',()=>edit(c,true));
+    if(mine(r)){btn('แก้ไข','',()=>edit(c));btn('ลบ','danger',()=>confirmBox(`ลบ ${c} · ${r.tool} (S/N ${r.sn}) ใช่หรือไม่ รหัสนี้จะถูกใช้กับรายการถัดไป`,()=>{load();delete data.recs[c];save();reset();$('msg').textContent='ลบ '+c+' แล้ว'}))}
+    return row([el('span',c,'code'),r.tool,r.sn,r.idno||'-',r.borrower,day(r.out),day(r.back),el('span',r.back?'คืนแล้ว':'ยังไม่คืน','pill'+(r.back?' done':'')),r.checker||'-',r.note||'-',box])}));
+  $('empty').hidden=list.length>0;
+}
+$('q').oninput=render;$('filter').onchange=render;
+
+/* ---------- admin ---------- */
+function renderTools(){
+  const q=$('tq').value.trim().toLowerCase();
+  $('toolCount').textContent=`(${data.tools.length} รายการ)`;
+  $('tRows').replaceChildren(...data.tools.filter(t=>!q||[t.idno,t.name,t.sn,t.status].join(' ').toLowerCase().includes(q)).map(t=>row([t.idno||'-',t.name,t.sn||'-',t.status||'-',day(t.due)])));
+}
+$('tq').oninput=renderTools;
+function renderUsers(){
+  $('users').replaceChildren(...data.users.map(u=>{
+    const box=el('div',null,'row'), name=el('input'), b=el('button','รีเซ็ต PIN');
+    name.value=u.name;name.className='grow';name.setAttribute('aria-label',u.admin?'ชื่อผู้ดูแล':'ชื่อผู้ใช้งาน');
+    name.onchange=()=>{const v=name.value.trim();if(v){u.name=v;save();if(u.id===me.id)$('me').textContent=v+' (สิทธิ์ผู้ดูแล)'}else name.value=u.name};
+    b.onclick=()=>confirmBox(`รีเซ็ต PIN ของ ${u.name} เป็น 1234 ใช่หรือไม่`,()=>{u.pin=hash('1234');u.must=true;save()});
+    box.append(name,b);return box}));
+}
+function download(name,text,type){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([text],{type}));a.download=name;document.body.append(a);a.click();a.remove()}
+$('csv').onclick=()=>{
+  const cell=v=>{let s=String(v??'');if(/^[=+\-@]/.test(s))s="'"+s;return '"'+s.replace(/"/g,'""')+'"'};
+  const lines=[['รหัสเอกสาร','ชื่อเครื่องมือ','S/N Number','ID No.','ผู้เบิก','วันที่เบิก','วันที่คืน','สถานะ','ผู้ตรวจสอบ','หมายเหตุ'],
+    ...shown().reverse().map(c=>{const r=data.recs[c];return [c,r.tool,r.sn,r.idno,r.borrower,r.out,r.back,r.back?'คืนแล้ว':'ยังไม่คืน',r.checker,r.note]})];
+  download('ประวัติเบิกคืน '+today()+'.csv','\ufeff'+lines.map(l=>l.map(cell).join(',')).join('\r\n'),'text/csv');
+};
+$('backup').onclick=()=>download('สำรองข้อมูลเบิกคืน '+today()+'.json',JSON.stringify(data),'application/json');
+$('restore').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  let d;try{d=JSON.parse(await f.text())}catch(x){}
+  if(!valid(d))return confirmBox('ไฟล์นี้ไม่ใช่ไฟล์สำรองของแอพ',()=>{});
+  confirmBox('แทนที่ข้อมูลทั้งหมดด้วยไฟล์สำรองนี้ใช่หรือไม่',()=>{data=d;save();showLogin()});
+};
+
+/* ---------- read .xlsx without any library ---------- */
+async function unzip(buf){
+  const v=new DataView(buf), dec=new TextDecoder(), files={};
+  let e=buf.byteLength-22;while(e>=0&&v.getUint32(e,true)!==0x06054b50)e--;
+  if(e<0)throw new Error('not xlsx');
+  let p=v.getUint32(e+16,true);
+  for(let i=0,n=v.getUint16(e+10,true);i<n;i++){
+    const method=v.getUint16(p+10,true), size=v.getUint32(p+20,true), nl=v.getUint16(p+28,true), local=v.getUint32(p+42,true);
+    const name=dec.decode(new Uint8Array(buf,p+46,nl));
+    const start=local+30+v.getUint16(local+26,true)+v.getUint16(local+28,true);
+    files[name]={method,bytes:new Uint8Array(buf,start,size)};
+    p+=46+nl+v.getUint16(p+30,true)+v.getUint16(p+32,true);
+  }
+  return async name=>{const f=files[name];if(!f)return null;
+    const s=f.method?new Blob([f.bytes]).stream().pipeThrough(new DecompressionStream('deflate-raw')):new Blob([f.bytes]);
+    return new DOMParser().parseFromString(await new Response(s).text(),'application/xml')};
+}
+async function readTools(buf){
+  const get=await unzip(buf), all=(x,t)=>[...x.getElementsByTagName(t)];
+  const ss=await get('xl/sharedStrings.xml');
+  const strings=ss?all(ss,'si').map(si=>all(si,'t').filter(t=>t.parentNode.nodeName!=='rPh').map(t=>t.textContent).join('')):[];
+  const wb=await get('xl/workbook.xml'), rels=await get('xl/_rels/workbook.xml.rels');
+  const sheets=all(wb,'sheet');
+  const sheet=sheets.find(s=>s.getAttribute('name').includes('บัญชีรายชื่อ'))||sheets[0];
+  const target=all(rels,'Relationship').find(r=>r.getAttribute('Id')===sheet.getAttribute('r:id')).getAttribute('Target');
+  const xml=await get(target.startsWith('/')?target.slice(1):'xl/'+target);
+  const rows=all(xml,'row').map(r=>{const o={};for(const c of all(r,'c')){
+    const col=c.getAttribute('r').replace(/\d+/g,''), t=c.getAttribute('t'), val=c.getElementsByTagName('v')[0]?.textContent;
+    o[col]=t==='s'?strings[+val]:t==='inlineStr'?c.textContent:(val??'')}return o});
+  const hi=rows.findIndex(r=>Object.values(r).some(x=>String(x).trim()==='S/N Number'));
+  if(hi<0)throw new Error('no header');
+  const col=n=>Object.keys(rows[hi]).find(k=>String(rows[hi][k]).trim()===n);
+  const C={no:col('No.'),idno:col('ID NO.'),name:col('Measuring Devices Name'),sn:col('S/N Number'),due:col('Due. Date'),status:col('Status')};
+  if(!C.name||!C.no)throw new Error('no header');
+  const txt=x=>String(x??'').trim();
+  const date=x=>{if(!/^\d+(\.\d+)?$/.test(txt(x)))return '';const d=new Date(Math.round((+x-25569)*864e5));if(d.getUTCFullYear()>2400)d.setUTCFullYear(d.getUTCFullYear()-543);return d.toISOString().slice(0,10)};
+  return rows.slice(hi+1).filter(r=>/^\d+$/.test(txt(r[C.no]))&&txt(r[C.name])).map(r=>({name:txt(r[C.name]),sn:txt(r[C.sn]),idno:txt(r[C.idno]),status:txt(r[C.status]),due:date(r[C.due])}));
+}
+$('xlsx').onchange=async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f)return;
+  try{
+    const tools=await readTools(await f.arrayBuffer());
+    if(!tools.length)throw new Error('empty');
+    confirmBox(`พบเครื่องมือ ${tools.length} รายการ แทนที่ฐานข้อมูลเดิมใช่หรือไม่ ประวัติเบิก-คืนจะยังอยู่`,()=>{load();data.tools=tools;save();options();renderTools()});
+  }catch(x){confirmBox('อ่านไฟล์ไม่ได้ ตรวจว่าเป็น .xlsx ที่มีหัวตาราง No., ID NO., Measuring Devices Name, S/N Number',()=>{})}
+};
+
+addEventListener('storage',e=>{if(e.key!==KEY)return;load();if(me){render();renderTools()}});
+load();save();showLogin();
+</script>
+</body>
+</html>
