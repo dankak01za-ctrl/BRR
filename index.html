@@ -1,0 +1,617 @@
+<title>ทะเบียนเบิก-จ่ายเครื่องมือวัด</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<meta name="claude:search" content="แอพบันทึกการเบิก-จ่ายและคืนเครื่องมือวัด (เครื่องชั่ง เทอร์โมมิเตอร์ ตุ้มน้ำหนัก) พร้อมฐานข้อมูลเครื่องมือ ทะเบียนอุปกรณ์ชำรุด จัดการผู้ใช้งาน และพิมพ์ใบเบิกตามแบบฟอร์ม ใช้งานได้ทั้งคอมพิวเตอร์และมือถือ มีโหมดสว่างและมืด">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=Sarabun:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+/* Layout: sticky top bar + tab strip, one working column. Overview = stat tiles over two panels; other tabs = toolbar over a scrolling table. */
+:root{
+  --bg:#f2f5f4; --surface:#ffffff; --surface2:#f7faf9; --ink:#15262b; --muted:#5a6d72; --line:#d9e2e0;
+  --accent:#0a6b6d; --accent-ink:#ffffff; --accent-soft:#dcf0ee;
+  --ok:#1b7a4b; --ok-bg:#e1f3e9; --warn:#9a5a00; --warn-bg:#fcefd2; --bad:#b3261e; --bad-bg:#fbe5e2; --info:#2a5a9e; --info-bg:#e3ebf8; --idle:#5a6d72; --idle-bg:#e8eeec;
+  --shadow:0 1px 2px rgba(20,40,45,.06),0 4px 14px rgba(20,40,45,.06);
+  --font:'Sarabun','Noto Sans Thai',Tahoma,system-ui,sans-serif; --mono:'IBM Plex Mono',ui-monospace,Menlo,Consolas,monospace;
+}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]){
+  --bg:#0d1517; --surface:#151f22; --surface2:#1a2629; --ink:#e5eeed; --muted:#8fa3a6; --line:#27373b;
+  --accent:#4cc2bc; --accent-ink:#06201f; --accent-soft:#14393a;
+  --ok:#5cc78f; --ok-bg:#133123; --warn:#ebb24c; --warn-bg:#382c10; --bad:#ff8c82; --bad-bg:#3b1a18; --info:#8fb5f2; --info-bg:#172540; --idle:#8fa3a6; --idle-bg:#212f33;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.3); color-scheme:dark}}
+:root[data-theme="dark"]{
+  --bg:#0d1517; --surface:#151f22; --surface2:#1a2629; --ink:#e5eeed; --muted:#8fa3a6; --line:#27373b;
+  --accent:#4cc2bc; --accent-ink:#06201f; --accent-soft:#14393a;
+  --ok:#5cc78f; --ok-bg:#133123; --warn:#ebb24c; --warn-bg:#382c10; --bad:#ff8c82; --bad-bg:#3b1a18; --info:#8fb5f2; --info-bg:#172540; --idle:#8fa3a6; --idle-bg:#212f33;
+  --shadow:0 1px 2px rgba(0,0,0,.4),0 4px 14px rgba(0,0,0,.3); color-scheme:dark}
+
+*{box-sizing:border-box}
+body{background:var(--bg);color:var(--ink);font-family:var(--font);font-size:15px;line-height:1.5;
+  padding-block:0 48px;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+body::before{content:"";position:fixed;inset:0 0 auto;height:env(safe-area-inset-top,0px);z-index:60;background:var(--surface)}
+.wrap{max-width:1280px;margin:0 auto}
+button,input,select,textarea{font:inherit;color:inherit}
+.mono{font-family:var(--mono);font-size:.92em;letter-spacing:-.01em}
+.num{font-variant-numeric:tabular-nums}
+
+/* top bar */
+.top{position:sticky;top:env(safe-area-inset-top,0px);z-index:50;background:var(--surface);border-bottom:1px solid var(--line);
+  margin-inline:calc(-1*max(16px,env(safe-area-inset-left,0px))) calc(-1*max(16px,env(safe-area-inset-right,0px)));
+  padding-inline:max(16px,env(safe-area-inset-left,0px)) max(16px,env(safe-area-inset-right,0px))}
+.top-row{max-width:1280px;margin:0 auto;display:flex;align-items:center;gap:12px;padding-block:10px;flex-wrap:wrap}
+.brand{display:flex;align-items:center;gap:10px;min-width:0;flex:1 1 260px}
+.brand svg{flex:none}
+.brand h1{font-size:1.1rem;line-height:1.2;margin:0;font-weight:700;letter-spacing:-.01em}
+.brand p{margin:0;font-size:.78rem;color:var(--muted)}
+.me{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);background:var(--surface2);border-radius:999px;padding:3px 10px;font-size:.8rem;color:var(--muted);white-space:nowrap}
+.chip b{color:var(--ink);font-weight:600}
+.dot{width:7px;height:7px;border-radius:50%;background:var(--ok)}
+.dot.local{background:var(--warn)}
+nav.tabs{max-width:1280px;margin:0 auto;display:flex;gap:2px;overflow-x:auto;scrollbar-width:none}
+nav.tabs::-webkit-scrollbar{display:none}
+nav.tabs a{flex:none;padding:10px 14px;text-decoration:none;color:var(--muted);font-weight:500;border-bottom:3px solid transparent;white-space:nowrap}
+nav.tabs a:hover{color:var(--ink)}
+nav.tabs a[aria-current="page"]{color:var(--accent);border-bottom-color:var(--accent);font-weight:600}
+nav.tabs .cnt{display:inline-block;min-width:20px;padding:0 6px;margin-left:6px;border-radius:999px;background:var(--idle-bg);color:var(--muted);font-size:.74rem;text-align:center}
+nav.tabs .cnt.hot{background:var(--warn-bg);color:var(--warn)}
+nav.tabs .cnt.bad{background:var(--bad-bg);color:var(--bad)}
+
+main{padding-top:20px;display:grid;gap:18px}
+.page-head{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.page-head h2{margin:0;font-size:1.35rem;letter-spacing:-.01em;text-wrap:balance}
+.page-head p{margin:2px 0 0;color:var(--muted);font-size:.9rem}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 14px;cursor:pointer;font-weight:500;line-height:1.2;white-space:nowrap}
+.btn:hover{background:var(--surface2);border-color:var(--muted)}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,a:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.btn.primary{background:var(--accent);border-color:var(--accent);color:var(--accent-ink)}
+.btn.primary:hover{filter:brightness(1.08)}
+.btn.danger{color:var(--bad);border-color:color-mix(in srgb,var(--bad) 40%,var(--line))}
+.btn.danger:hover{background:var(--bad-bg)}
+.btn.danger.confirm{background:var(--bad);color:#fff;border-color:var(--bad)}
+.btn.sm{padding:4px 9px;font-size:.84rem;border-radius:7px}
+.btn[disabled]{opacity:.5;cursor:not-allowed}
+.btn svg{width:15px;height:15px;flex:none}
+
+/* tiles */
+.tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px}
+.tile{display:block;text-decoration:none;color:inherit;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;box-shadow:var(--shadow)}
+a.tile:hover{border-color:var(--accent)}
+.tile .l{font-size:.8rem;color:var(--muted);font-weight:500}
+.tile .v{font-size:2.3rem;font-weight:700;line-height:1.15;letter-spacing:-.02em;font-variant-numeric:tabular-nums;margin-top:2px}
+.tile .s{font-size:.78rem;color:var(--muted);margin-top:2px}
+.tile.warn .v{color:var(--warn)} .tile.good .v{color:var(--ok)} .tile.bad .v{color:var(--bad)} .tile.acc .v{color:var(--accent)}
+
+/* panels */
+.cols{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(0,1fr);gap:16px;align-items:start}
+@media(max-width:980px){.cols{grid-template-columns:minmax(0,1fr)}}
+.panel{background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow);min-width:0}
+.panel>header{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:12px 16px;border-bottom:1px solid var(--line)}
+.panel>header h3{margin:0;font-size:1rem}
+.panel>header a{font-size:.84rem;color:var(--accent);text-decoration:none;font-weight:500}
+.rows{display:grid}
+.row{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:6px 12px;align-items:center;padding:11px 16px;border-top:1px solid var(--line)}
+.row:first-child{border-top:0}
+.row .t{font-weight:600;overflow-wrap:anywhere}
+.row .m{font-size:.84rem;color:var(--muted);display:flex;gap:4px 12px;flex-wrap:wrap;margin-top:2px}
+.row .acts{display:flex;gap:6px;flex-wrap:wrap;justify-content:flex-end}
+.empty{padding:28px 16px;text-align:center;color:var(--muted)}
+.empty b{display:block;color:var(--ink);margin-bottom:2px}
+
+/* toolbar */
+.toolbar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+.toolbar .grow{flex:1 1 220px;min-width:0}
+.search{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 12px}
+.seg{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden;background:var(--surface)}
+.seg button{border:0;background:none;padding:7px 13px;cursor:pointer;color:var(--muted);font-weight:500;border-right:1px solid var(--line)}
+.seg button:last-child{border-right:0}
+.seg button[aria-pressed="true"]{background:var(--accent-soft);color:var(--accent);font-weight:600}
+.sel{border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 10px}
+
+/* tables */
+.tbl-wrap{overflow-x:auto;background:var(--surface);border:1px solid var(--line);border-radius:12px;box-shadow:var(--shadow)}
+table.t{width:100%;border-collapse:collapse;font-size:.9rem}
+table.t th{position:sticky;top:0;text-align:left;font-weight:600;font-size:.78rem;color:var(--muted);background:var(--surface2);padding:9px 12px;border-bottom:1px solid var(--line);white-space:nowrap}
+table.t td{padding:9px 12px;border-top:1px solid var(--line);vertical-align:top}
+table.t tbody tr:first-child td{border-top:0}
+table.t tbody tr:hover td{background:var(--surface2)}
+table.t td.nw{white-space:nowrap}
+table.t td.wide{min-width:180px}
+table.t td.acts{white-space:nowrap;text-align:right}
+table.t td.acts .btn+.btn{margin-left:4px}
+.sub{display:block;font-size:.78rem;color:var(--muted)}
+
+/* badges */
+.badge{display:inline-flex;align-items:center;gap:5px;border-radius:999px;padding:2px 10px;font-size:.78rem;font-weight:600;white-space:nowrap}
+.badge::before{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
+.b-ok{background:var(--ok-bg);color:var(--ok)} .b-warn{background:var(--warn-bg);color:var(--warn)} .b-bad{background:var(--bad-bg);color:var(--bad)}
+.b-info{background:var(--info-bg);color:var(--info)} .b-idle{background:var(--idle-bg);color:var(--idle)}
+.flag{display:inline-block;margin-left:6px;font-size:.7rem;font-weight:600;color:var(--bad);background:var(--bad-bg);border-radius:4px;padding:0 5px}
+
+.note-bar{display:flex;gap:10px;align-items:flex-start;background:var(--info-bg);color:var(--ink);border:1px solid color-mix(in srgb,var(--info) 30%,var(--line));border-radius:10px;padding:10px 14px;font-size:.88rem}
+.note-bar svg{flex:none;width:18px;height:18px;color:var(--info);margin-top:2px}
+details.hid{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:8px 14px}
+details.hid summary{cursor:pointer;font-weight:500}
+details.hid ul{margin:8px 0 2px;padding-left:20px;color:var(--muted);font-size:.88rem}
+
+/* dialog + form */
+dialog{border:0;border-radius:14px;padding:0;background:var(--surface);color:var(--ink);box-shadow:0 20px 60px rgba(0,0,0,.35);width:min(720px,calc(100vw - 24px));max-height:calc(100dvh - 24px);overflow:auto}
+dialog.wide{width:min(900px,calc(100vw - 24px))}
+dialog::backdrop{background:rgba(8,18,20,.55)}
+.dlg-h{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 20px;border-bottom:1px solid var(--line);position:sticky;top:0;background:var(--surface);z-index:2}
+.dlg-h h3{margin:0;font-size:1.1rem}
+.dlg-h .code{font-family:var(--mono);background:var(--accent-soft);color:var(--accent);border-radius:6px;padding:2px 9px;font-weight:500;margin-left:8px;font-size:.95rem}
+.dlg-b{padding:18px 20px}
+.dlg-f{display:flex;gap:8px;justify-content:flex-end;flex-wrap:wrap;padding:14px 20px;border-top:1px solid var(--line);background:var(--surface2)}
+.dlg-f .sp{margin-right:auto}
+.grid2{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px 16px}
+@media(max-width:560px){.grid2{grid-template-columns:minmax(0,1fr)}}
+.fld{display:grid;gap:4px;min-width:0;align-content:start}
+.fld>span,.fld>label{font-size:.82rem;font-weight:600;color:var(--muted)}
+.fld input,.fld select,.fld textarea{width:100%;border:1px solid var(--line);background:var(--surface);border-radius:8px;padding:8px 11px;min-width:0}
+.fld input[readonly]{background:var(--surface2);font-family:var(--mono);color:var(--ink)}
+.fld textarea{resize:vertical;min-height:70px}
+.full{grid-column:1/-1}
+.req::after{content:" *";color:var(--bad)}
+.tinfo{font-size:.84rem;color:var(--muted);background:var(--surface2);border:1px solid var(--line);border-radius:8px;padding:8px 12px}
+.tinfo.warn{color:var(--warn);background:var(--warn-bg);border-color:transparent}
+.err{color:var(--bad);font-size:.88rem;font-weight:500;min-height:1.2em}
+.hint{font-size:.8rem;color:var(--muted)}
+
+/* login */
+.login{max-width:520px;margin:12vh auto 0;text-align:center}
+.login h2{margin:12px 0 4px;font-size:1.5rem}
+.login p{color:var(--muted);margin:0 0 20px}
+.who{display:grid;gap:10px}
+.who button{display:flex;align-items:center;gap:14px;text-align:left;background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:14px 16px;cursor:pointer;box-shadow:var(--shadow)}
+.who button:hover{border-color:var(--accent)}
+.av{width:42px;height:42px;border-radius:50%;background:var(--accent-soft);color:var(--accent);display:grid;place-items:center;font-weight:700;font-size:1.1rem;flex:none}
+.who .nm{font-weight:600}.who .rl{font-size:.82rem;color:var(--muted)}
+
+/* print form preview */
+.sheet-wrap{overflow:auto;background:#cfd8d6;padding:16px;border-radius:10px;max-height:62dvh}
+:root[data-theme="dark"] .sheet-wrap{background:#0a1012}
+.toast{position:fixed;left:50%;bottom:calc(20px + env(safe-area-inset-bottom,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 18px;border-radius:10px;font-weight:500;z-index:100;box-shadow:var(--shadow);max-width:calc(100vw - 32px)}
+.loading{padding:40px;text-align:center;color:var(--muted)}
+@media(prefers-reduced-motion:no-preference){.tile,.btn{transition:border-color .15s,background .15s,filter .15s}}
+@page{size:A4 portrait;margin:12mm}
+#printroot{display:none}
+@media print{body{background:#fff;padding:0}body>*:not(#printroot){display:none!important}#printroot{display:block!important}}
+</style>
+
+<header class="top" id="top" hidden></header>
+<div class="wrap">
+  <main id="main"><div class="loading">กำลังโหลดข้อมูล…</div></main>
+</div>
+<dialog id="dlg"></dialog>
+<div id="toast" class="toast" hidden></div>
+
+<script>
+const TOOLS = [{"k":"t4","no":1,"id":"APY-002","name":"เครื่องชั่งดิจิตอล 300 kg","brand":"Q&C","model":"P07","sn":"2025120298","pou":"ลานชั่งไก่","res":"0.02 Kg","cap":"300 Kg","cal":"2026-11-19","due":"2027-11-18","status":"กำลังใช้งาน","owner":"","insp":"ศิริวัฒน์","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t5","no":2,"id":"APY-020","name":"เครื่องชั่งดิจิตอล 300 kg","brand":"Q&C","model":"P07","sn":"2025120295","pou":"ลานชั่งไก่","res":"0.02 Kg","cap":"300 Kg","cal":"2025-09-15","due":"2026-09-15","status":"พร้อมใช้งาน","owner":"","insp":"ศิริวัฒน์","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t6","no":3,"id":"APY-021","name":"เครื่องชั่งดิจิตอล 150 kg","brand":"Q&C","model":"P07","sn":"2025120274","pou":"ห้องเชือด","res":"","cap":"150 Kg","cal":"2025-09-15","due":"2026-09-15","status":"กำลังใช้งาน","owner":"","insp":"ศิริวัฒน์","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t7","no":4,"id":"APY-022","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"Q&C","model":"ORCA","sn":"E03115226","pou":"ห้องเลือด","res":"","cap":"15 Kg","cal":"2025-09-15","due":"2026-09-15","status":"กำลังใช้งาน","owner":"ฮาซัน","insp":"ศิริวัฒน์","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t8","no":5,"id":"APY-019","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"Q&C","model":"S01","sn":"2503039","pou":"ห้องล้วง","res":"0.005 Kg","cap":"15 Kg","cal":"2026-11-19","due":"2027-11-18","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t9","no":6,"id":"APY-017","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"Q&C","model":"ORCA","sn":"E03115219","pou":"ห้องล้วง","res":"0.005 Kg","cap":"15 Kg","cal":"2026-11-19","due":"2027-11-18","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t10","no":7,"id":"APY-008","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"Q&C","model":"ORCA","sn":"E03115225","pou":"ห้องล้วง","res":"0.005 Kg","cap":"15 Kg","cal":"2026-11-19","due":"2027-11-18","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t11","no":8,"id":"APY-015","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"P&D","model":"7602","sn":"68011020","pou":"ห้องล้วง","res":"0.005 Kg","cap":"15 Kg","cal":"2026-11-19","due":"2027-11-18","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t12","no":9,"id":"APY-016","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"Q&C","model":"ORCA","sn":"E03115203","pou":"ห้องล้วง","res":"0.005 Kg","cap":"15 Kg","cal":"2026-11-19","due":"2027-11-18","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t13","no":10,"id":"APY-023","name":"เครื่องชั่งดิจิตอล 7.5 kg","brand":"Q&C","model":"ORCA","sn":"E03115135","pou":"ห้องชำแหละ","res":"","cap":"","cal":"2025-09-15","due":"2026-09-15","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t14","no":11,"id":"APY-007","name":"เครื่องชั่งดิจิตอล 7.5 kg","brand":"Q&C","model":"ORCA","sn":"E03115165","pou":"ห้องชำแหละ","res":"2 g","cap":"7,500 g","cal":"2026-11-19","due":"2027-11-18","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t15","no":12,"id":"APY-013","name":"เครื่องชั่งดิจิตอล 7.5 kg","brand":"Q&C","model":"ORCA","sn":"E03115176","pou":"ห้องชำแหละ","res":"2 g","cap":"7,500 g","cal":"2026-11-19","due":"2027-11-18","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t16","no":13,"id":"APY-011","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"Q&C","model":"ORCA","sn":"E03115202","pou":"ห้องชำแหละ","res":"0.005 Kg","cap":"15 Kg","cal":"2026-11-19","due":"2027-11-18","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t17","no":14,"id":"APY-006","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"Q&C","model":"ORCA","sn":"E03115206","pou":"ห้องชำแหละ","res":"0.005 Kg","cap":"15 Kg","cal":"2026-11-19","due":"2027-11-18","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t18","no":15,"id":"APY-012","name":"เครื่องชั่งดิจิตอล 7.5 kg","brand":"Q&C","model":"ORCA","sn":"E03115173","pou":"ห้องชำแหละ","res":"2 g","cap":"7,500 g","cal":"2026-11-19","due":"2027-11-18","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t19","no":16,"id":"APY-003","name":"เครื่องชั่งดิจิตอล 7.5 kg","brand":"Q&C","model":"ORCA","sn":"E03115164","pou":"ห้องชำแหละ","res":"","cap":"","cal":"","due":"","status":"กำลังใช้งาน","owner":"ใจ","insp":"","note":"ใบเซอร์ผิด","cat":"เครื่องชั่งดิจิทัล"},{"k":"t20","no":17,"id":"APY-018","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"P&D","model":"7602","sn":"68011018","pou":"ห้องชำแหละ","res":"0.005 Kg","cap":"15 Kg","cal":"2026-11-19","due":"2027-11-18","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t21","no":18,"id":"APY-014","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"P&D","model":"7602","sn":"68011033","pou":"ห้องชำแหละ","res":"5 g","cap":"15,000 g","cal":"2026-11-19","due":"2027-11-18","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t22","no":19,"id":"APY-024","name":"เครื่องชั่งดิจิตอล 3000 g","brand":"Q&C","model":"ORCA","sn":"E03115922","pou":"ห้องชำแหละ","res":"","cap":"","cal":"2026-05-14","due":"2027-05-14","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t23","no":20,"id":"APY-001","name":"เครื่องชั่งดิจิตอล 3000 g","brand":"Q&C","model":"ORCA","sn":"E03115926","pou":"ห้องชำแหละ","res":"1 g","cap":"3,000 g","cal":"2026-11-19","due":"2027-11-18","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t24","no":21,"id":"APY-025","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"Q&C","model":"ORCA","sn":"2509130","pou":"ห้องชำแหละ","res":"","cap":"","cal":"2026-05-14","due":"2027-05-14","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t25","no":22,"id":"APY-005","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"Q&C","model":"S01","sn":"2503073","pou":"คลังสินค้า","res":"0.005 Kg","cap":"15 Kg","cal":"2026-11-19","due":"2027-11-18","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t26","no":23,"id":"APY-010","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"P&D","model":"7602","sn":"68011029","pou":"คลังสินค้า","res":"0.005 Kg","cap":"15 Kg","cal":"2026-11-19","due":"2027-11-18","status":"ชำรุด","owner":"","insp":"","note":"ชำรุด (รอส่งซ่อม) 08/12/69","cat":"เครื่องชั่งดิจิทัล"},{"k":"t27","no":24,"id":"APY-004","name":"เครื่องชั่งดิจิตอล 7.5 kg","brand":"P&D","model":"7602","sn":"E03115147","pou":"คลังสินค้า","res":"2 g","cap":"7,500 g","cal":"2026-11-19","due":"2027-11-18","status":"พร้อมใช้งาน","owner":"","insp":"","note":"","cat":"เครื่องชั่งดิจิทัล"},{"k":"t29","no":24,"id":"","name":"THERMOMETER","brand":"TESTO","model":"Testo 106","sn":"85324331/0924","pou":"หมอล้วกขน","res":"0.1 oC","cap":"(-50) - 275 oC","cal":"2026-02-12","due":"2027-02-12","status":"ชำรุด","owner":"","insp":"","note":"ส่งซ่อม ( รอคืน )","cat":"เทอร์โมมิเตอร์"},{"k":"t30","no":25,"id":"","name":"THERMOMETER","brand":"TESTO","model":"Testo 106","sn":"85323035/0924","pou":"QC","res":"0.1 oC","cap":"(-50) - 275 oC","cal":"2026-02-12","due":"2026-09-15","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เทอร์โมมิเตอร์"},{"k":"t31","no":26,"id":"","name":"THERMOMETER","brand":"TESTO","model":"Testo 106","sn":"85323106/0924","pou":"","res":"0.1 oC","cap":"(-50) - 275 oC","cal":"2026-02-12","due":"2027-02-12","status":"ชำรุด","owner":"","insp":"","note":"ส่งซ่อม ( รอคืน )","cat":"เทอร์โมมิเตอร์"},{"k":"t32","no":27,"id":"","name":"THERMOMETER","brand":"TESTO","model":"Testo 106","sn":"85357461/1124","pou":"ห้องล้วง","res":"0.1 oC","cap":"(-50) - 275 oC","cal":"2026-02-12","due":"2027-02-12","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เทอร์โมมิเตอร์"},{"k":"t33","no":28,"id":"","name":"THERMOMETER","brand":"TESTO","model":"Testo 106","sn":"85323063/0924","pou":"","res":"0.1 oC","cap":"(-50) - 275 oC","cal":"2026-02-12","due":"2027-02-12","status":"ชำรุด","owner":"","insp":"","note":"ส่งซ่อม 29/10/26","cat":"เทอร์โมมิเตอร์"},{"k":"t34","no":29,"id":"","name":"THERMOMETER","brand":"TESTO","model":"Testo 106","sn":"85323079/0924","pou":"QC","res":"0.1 oC","cap":"(-50) - 275 oC","cal":"2026-02-12","due":"2027-02-12","status":"ชำรุด","owner":"","insp":"","note":"ส่งซ่อม 29/10/26","cat":"เทอร์โมมิเตอร์"},{"k":"t35","no":30,"id":"","name":"THERMOMETER","brand":"TESTO","model":"Testo 108","sn":"85701140/0425","pou":"QC","res":"0.1 oC","cap":"(-50) - 300 oC","cal":"2026-02-12","due":"2027-02-12","status":"ชำรุด","owner":"","insp":"","note":"ส่งซ่อม ( รอคืน )","cat":"เทอร์โมมิเตอร์"},{"k":"t36","no":31,"id":"","name":"THERMOMETER","brand":"BENETECH","model":"GM550","sn":"","pou":"QC","res":"0.1 oC","cap":"(-50) - 550 oC","cal":"2026-02-12","due":"2027-02-12","status":"ชำรุด","owner":"","insp":"","note":"ชำรุด ( Office )","cat":"เทอร์โมมิเตอร์"},{"k":"t37","no":32,"id":"","name":"THERMOMETER","brand":"TESTO","model":"Testo 106","sn":"86101978/1025","pou":"QC","res":"0.1 oC","cap":"(-50) - 275 oC","cal":"2026-07-18","due":"2027-07-18","status":"ชำรุด","owner":"","insp":"","note":"ส่งซ่อม 29/10/26","cat":"เทอร์โมมิเตอร์"},{"k":"t38","no":33,"id":"","name":"THERMOMETER","brand":"TESTO","model":"Testo 106","sn":"86101986/1025","pou":"QC","res":"0.1 oC","cap":"(-50) - 275 oC","cal":"2026-07-18","due":"2027-07-18","status":"ชำรุด","owner":"","insp":"","note":"ส่งซ่อม 29/10/26","cat":"เทอร์โมมิเตอร์"},{"k":"t39","no":34,"id":"","name":"THERMOMETER","brand":"TESTO","model":"Testo 106","sn":"86103756/1025","pou":"โหลดสินค้า","res":"0.1 oC","cap":"(-50) - 275 oC","cal":"2026-07-18","due":"2027-07-18","status":"กำลังใช้งาน","owner":"น้ำทิพย์","insp":"","note":"","cat":"เทอร์โมมิเตอร์"},{"k":"t40","no":35,"id":"","name":"INFRARED THERMOMETER","brand":"FLUKE","model":"59 MAX","sn":"71572671WS","pou":"QC","res":"0.1 oC","cap":"","cal":"2026-07-04","due":"2027-07-04","status":"กำลังใช้งาน","owner":"","insp":"","note":"","cat":"เทอร์โมมิเตอร์"},{"k":"t42","no":36,"id":"","name":"ตุ้มน้ำหนัก 100 g.","brand":"LS","model":"","sn":"S100G60-26","pou":"","res":"100 g","cap":"","cal":"2026-05-19","due":"2027-05-19","status":"ชำรุด","owner":"","insp":"","note":"รอจัดซื้ออุปกรณ์ใหม่","cat":"ตุ้มน้ำหนัก"},{"k":"t43","no":37,"id":"","name":"ตุ้มน้ำหนัก 200 g.","brand":"LS","model":"","sn":"S200G58-26","pou":"","res":"200 g","cap":"","cal":"2026-05-19","due":"2027-05-19","status":"ชำรุด","owner":"","insp":"","note":"","cat":"ตุ้มน้ำหนัก"},{"k":"t44","no":38,"id":"","name":"ตุ้มน้ำหนัก 1 กก","brand":"LS","model":"","sn":"","pou":"","res":"1 kg","cap":"","cal":"2025-09-09","due":"2026-09-15","status":"ชำรุด","owner":"","insp":"","note":"","cat":"ตุ้มน้ำหนัก"},{"k":"t45","no":39,"id":"","name":"ตุ้มน้ำหนัก 5 กก","brand":"LS","model":"","sn":"","pou":"","res":"5 kg","cap":"","cal":"2025-09-09","due":"2026-09-15","status":"ชำรุด","owner":"","insp":"","note":"","cat":"ตุ้มน้ำหนัก"},{"k":"t46","no":40,"id":"","name":"ตุ้มน้ำหนัก 10 กก","brand":"LS","model":"","sn":"","pou":"","res":"10 kg","cap":"","cal":"2025-09-09","due":"2026-09-15","status":"พร้อมใช้งาน","owner":"ศิริวัฒน์","insp":"ศิริวัฒน์","note":"","cat":"ตุ้มน้ำหนัก"},{"k":"t47","no":41,"id":"","name":"ตุ้มน้ำหนัก 20 กก","brand":"LS","model":"","sn":"69-210019-1","pou":"ลานชั่งไก่เป็น","res":"20 Kg","cap":"","cal":"2026-01-28","due":"2027-01-28","status":"พร้อมใช้งาน","owner":"ศิริวัฒน์","insp":"ศิริวัฒน์","note":"","cat":"ตุ้มน้ำหนัก"},{"k":"t48","no":42,"id":"","name":"ตุ้มน้ำหนัก 20 กก","brand":"LS","model":"","sn":"69-210019-2","pou":"ลานชั่งไก่เป็น","res":"20 Kg","cap":"","cal":"2026-01-28","due":"2027-01-28","status":"พร้อมใช้งาน","owner":"ศิริวัฒน์","insp":"ศิริวัฒน์","note":"","cat":"ตุ้มน้ำหนัก"},{"k":"t49","no":43,"id":"","name":"ตุ้มน้ำหนัก 20 กก","brand":"LS","model":"","sn":"69-210019-3","pou":"ลานชั่งไก่เป็น","res":"20 Kg","cap":"","cal":"2026-01-28","due":"2027-01-28","status":"พร้อมใช้งาน","owner":"ศิริวัฒน์","insp":"ศิริวัฒน์","note":"","cat":"ตุ้มน้ำหนัก"},{"k":"t50","no":44,"id":"","name":"ตุ้มน้ำหนัก 20 กก","brand":"LS","model":"","sn":"69-210019-4","pou":"ลานชั่งไก่เป็น","res":"20 Kg","cap":"","cal":"2026-01-28","due":"2027-01-28","status":"พร้อมใช้งาน","owner":"ศิริวัฒน์","insp":"ศิริวัฒน์","note":"","cat":"ตุ้มน้ำหนัก"},{"k":"t51","no":45,"id":"","name":"ตุ้มน้ำหนัก 20 กก","brand":"LS","model":"","sn":"69-210019-5","pou":"ลานชั่งไก่เป็น","res":"20 Kg","cap":"","cal":"2026-01-28","due":"2027-01-28","status":"พร้อมใช้งาน","owner":"ศิริวัฒน์","insp":"ศิริวัฒน์","note":"","cat":"ตุ้มน้ำหนัก"},{"k":"t53","no":46,"id":"","name":"Pressure Gauge","brand":"APEX","model":"","sn":"","pou":"จุดล้างซาก","res":"","cap":"","cal":"2026-02-12","due":"2027-02-12","status":"พร้อมใช้งาน","owner":"","insp":"","note":"","cat":"เกจวัดแรงดันน้ำ"},{"k":"t54","no":47,"id":"","name":"Pressure Gauge","brand":"HI-LIGHT","model":"","sn":"","pou":"จุดแขวนไก่","res":"","cap":"","cal":"2026-02-12","due":"2027-02-12","status":"พร้อมใช้งาน","owner":"","insp":"","note":"","cat":"เกจวัดแรงดันน้ำ"},{"k":"t55","no":48,"id":"","name":"Liquid Flowmeter","brand":"TAYO","model":"LXSG-40E","sn":"","pou":"จุดล้างซาก IO","res":"","cap":"","cal":"2026-02-12","due":"2027-02-12","status":"ไม่ทราบสถานะ","owner":"","insp":"","note":"","cat":"เกจวัดแรงดันน้ำ"},{"k":"t56","no":49,"id":"","name":"Liquid Flowmeter","brand":"ATAGO","model":"GMK","sn":"","pou":"ห้อง Chiller 1","res":"","cap":"","cal":"2026-02-12","due":"2027-02-12","status":"ไม่ทราบสถานะ","owner":"","insp":"","note":"","cat":"เกจวัดแรงดันน้ำ"},{"k":"t57","no":50,"id":"","name":"Liquid Flowmeter","brand":"ATAGO","model":"GMK","sn":"","pou":"ห้อง Chiller 2","res":"","cap":"","cal":"2026-02-12","due":"2027-02-12","status":"ไม่ทราบสถานะ","owner":"","insp":"","note":"","cat":"เกจวัดแรงดันน้ำ"},{"k":"t59","no":51,"id":"","name":"Stop Watch","brand":"CASIO","model":"HS-3","sn":"","pou":"QC","res":"","cap":"","cal":"2026-03-13","due":"2027-03-13","status":"พร้อมใช้งาน","owner":"","insp":"","note":"","cat":"นาฬิกาจับเวลา"},{"k":"t60","no":52,"id":"","name":"Stop Watch","brand":"CASIO","model":"HS-3","sn":"","pou":"QC","res":"","cap":"","cal":"2026-03-13","due":"2027-03-13","status":"พร้อมใช้งาน","owner":"","insp":"","note":"","cat":"นาฬิกาจับเวลา"},{"k":"t61","no":53,"id":"","name":"Stop Watch","brand":"CASIO","model":"HS-3","sn":"","pou":"QC","res":"","cap":"","cal":"2026-03-13","due":"2027-03-13","status":"พร้อมใช้งาน","owner":"","insp":"","note":"","cat":"นาฬิกาจับเวลา"},{"k":"t63","no":54,"id":"APY-026","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"Q&C","model":"S01","sn":"2503037","pou":"","res":"0.002 kg","cap":"0-15kg","cal":"2025-09-15","due":"2026-09-15","status":"ชำรุด","owner":"","insp":"","note":"ส่งซ่อม","cat":"ส่งซ่อม & สูญหาย"},{"k":"t64","no":55,"id":"APY-027","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"Q&C","model":"S01","sn":"2503172","pou":"","res":"0.002 kg","cap":"0-15kg","cal":"2025-09-15","due":"2026-09-15","status":"ชำรุด","owner":"","insp":"","note":"ส่งซ่อม","cat":"ส่งซ่อม & สูญหาย"},{"k":"t65","no":56,"id":"APY-028","name":"เครื่องชั่งดิจิตอล 7.5 kg","brand":"Q&C","model":"ORCA","sn":"E03115136","pou":"","res":"","cap":"","cal":"2025-09-15","due":"2026-09-15","status":"ไม่ทราบสถานะ","owner":"","insp":"","note":"ไม่พบ","cat":"ส่งซ่อม & สูญหาย"},{"k":"t66","no":57,"id":"APY-029","name":"เครื่องชั่งดิจิตอล 7.5 kg","brand":"Q&C","model":"ORCA","sn":"E03115138","pou":"","res":"","cap":"","cal":"2025-09-15","due":"2026-09-15","status":"ชำรุด","owner":"","insp":"","note":"ส่งซ่อม 29/10/69","cat":"ส่งซ่อม & สูญหาย"},{"k":"t67","no":58,"id":"APY-030","name":"เครื่องชั่งดิจิตอล 7.5 kg","brand":"Q&C","model":"ORCA","sn":"E03115140","pou":"","res":"","cap":"","cal":"2025-09-15","due":"2026-09-15","status":"ชำรุด","owner":"","insp":"","note":"ส่งซ่อม 29/10/69","cat":"ส่งซ่อม & สูญหาย"},{"k":"t68","no":59,"id":"APY-031","name":"เครื่องชั่งดิจิตอล 7.5 kg","brand":"Q&C","model":"ORCA","sn":"E03115143","pou":"","res":"","cap":"","cal":"2025-09-15","due":"2026-09-15","status":"ชำรุด","owner":"","insp":"","note":"ส่งซ่อม 29/10/69","cat":"ส่งซ่อม & สูญหาย"},{"k":"t69","no":60,"id":"APY-032","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"P&D","model":"7602","sn":"68011017","pou":"","res":"","cap":"","cal":"","due":"","status":"ชำรุด","owner":"","insp":"","note":"ส่งซ่อม 29/10/69","cat":"ส่งซ่อม & สูญหาย"},{"k":"t70","no":61,"id":"APY-033","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"P&D","model":"7602","sn":"68011019","pou":"","res":"","cap":"","cal":"","due":"","status":"ชำรุด","owner":"","insp":"","note":"ส่งซ่อม 29/10/69","cat":"ส่งซ่อม & สูญหาย"},{"k":"t71","no":62,"id":"APY-034","name":"เครื่องชั่งดิจิตอล 15 kg","brand":"P&D","model":"7602","sn":"68011030","pou":"","res":"","cap":"","cal":"","due":"","status":"ชำรุด","owner":"","insp":"","note":"ส่งซ่อม 29/10/69","cat":"ส่งซ่อม & สูญหาย"},{"k":"t72","no":63,"id":"APY-035","name":"เครื่องชั่งดิจิตอล 3000 g","brand":"Q&C","model":"ORCA","sn":"E03115904","pou":"ห้องชำแหละ","res":"","cap":"","cal":"2026-05-14","due":"2027-05-14","status":"ไม่ทราบสถานะ","owner":"","insp":"","note":"ไม่พบ","cat":"ส่งซ่อม & สูญหาย"},{"k":"t73","no":64,"id":"APY-036","name":"เครื่องชั่งดิจิตอล 3000 g","brand":"Q&C","model":"ORCA","sn":"E03115914","pou":"ห้องชำแหละ","res":"","cap":"","cal":"2026-05-14","due":"2027-05-14","status":"ไม่ทราบสถานะ","owner":"","insp":"","note":"","cat":"ส่งซ่อม & สูญหาย"},{"k":"t74","no":65,"id":"APY-037","name":"เครื่องชั่งดิจิตอล 3000 g","brand":"Q&C","model":"ORCA","sn":"E03115919","pou":"","res":"","cap":"","cal":"2026-05-14","due":"2027-05-14","status":"ไม่ทราบสถานะ","owner":"","insp":"","note":"ไม่พบ","cat":"ส่งซ่อม & สูญหาย"},{"k":"t75","no":66,"id":"APY-009","name":"เครื่องชั่งดิจิตอล 3000 g","brand":"Q&C","model":"ORCA","sn":"E03115131","pou":"","res":"2 g","cap":"7,500 g","cal":"2026-11-19","due":"2027-11-18","status":"ไม่ทราบสถานะ","owner":"","insp":"","note":"ไม่พบ","cat":"ส่งซ่อม & สูญหาย"}];
+</script>
+<script>
+(()=>{
+'use strict';
+/* ---------- constants & helpers ---------- */
+const TMAP=new Map(TOOLS.map(t=>[t.k,t]));
+const DEFAULT_USERS=[{id:'admin',name:'ผู้ดูแลระบบ',role:'admin'},{id:'u1',name:'ผู้ใช้งาน 1',role:'user'},{id:'u2',name:'ผู้ใช้งาน 2',role:'user'}];
+const SEED_BORROWS=[
+ {id:'BR-001',toolKey:'t7',useAt:'',person:'ฮาซัน',outDate:'2026-12-07',inDate:'',note:''},
+ {id:'BR-002',toolKey:'t19',useAt:'',person:'ใจ',outDate:'2026-12-17',inDate:'',note:''}];
+const KINDS={
+ borrow:{col:'borrows',prefix:'BR',title:'เบิกเครื่องมือวัด',person:'ผู้เบิก',out:'วันที่เบิก',inn:'วันที่คืน',open:'ยังไม่คืน',done:'คืนแล้ว',noteL:'หมายเหตุ'},
+ defect:{col:'defects',prefix:'DM',title:'บันทึกเครื่องมือชำรุด',person:'ผู้แจ้ง',out:'วันที่พบชำรุด',inn:'วันที่ซ่อมเสร็จ / รับคืน',open:'ชำรุด',done:'ซ่อมแล้ว',noteL:'หมายเหตุ / อาการ'}};
+const $=(s,r=document)=>r.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const pad=(n,l=3)=>String(n).padStart(l,'0');
+const todayISO=()=>{const d=new Date();return `${d.getFullYear()}-${pad(d.getMonth()+1,2)}-${pad(d.getDate(),2)}`};
+const fmtD=i=>{if(!i)return '—';const [y,m,d]=i.split('-');return `${d}/${m}/${+y+543}`};
+const MONTHS=['มกราคม','กุมภาพันธ์','มีนาคม','เมษายน','พฤษภาคม','มิถุนายน','กรกฎาคม','สิงหาคม','กันยายน','ตุลาคม','พฤศจิกายน','ธันวาคม'];
+const longD=i=>{if(!i)return '';const [y,m,d]=i.split('-');return `${+d} ${MONTHS[+m-1]} ${+y+543}`};
+const dayDiff=(a,b)=>Math.round((Date.parse(b+'T00:00:00')-Date.parse(a+'T00:00:00'))/864e5);
+const dash=v=>v?esc(v):'<span class="sub" style="display:inline">—</span>';
+const ICON={
+ plus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>',
+ print:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6M6 18H4a1 1 0 0 1-1-1v-6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v6a1 1 0 0 1-1 1h-2"/><rect x="6" y="14" width="12" height="7"/></svg>',
+ info:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 11v5M12 8v.01"/></svg>'};
+
+/* ---------- state ---------- */
+const S={borrows:[],defects:[],users:DEFAULT_USERS.map(u=>({...u})),counters:{br:0,dm:0},me:null,route:'overview',loading:true,mode:'local',
+  bf:'all',bq:'',dq:'',kq:'',kcat:'all',kst:'all'};
+let D={};
+const enrich=r=>{const t=TMAP.get(r.toolKey);return t?{...r,toolName:r.toolName||t.name,sn:r.sn??t.sn,idNo:r.idNo??t.id}:r};
+function derive(){
+  S.borrows=S.borrows.map(enrich);S.defects=S.defects.map(enrich);
+  const openB=S.borrows.filter(b=>!b.inDate);
+  const borrowed=new Map(openB.map(b=>[b.toolKey,b]));
+  const latest=new Map();
+  [...S.defects].sort((a,b)=>(a.outDate||'').localeCompare(b.outDate||'')||a.id.localeCompare(b.id)).forEach(d=>latest.set(d.toolKey,d));
+  D={openB,borrowed,latest};
+}
+const baseStatus=t=>{const d=D.latest.get(t.k);if(d)return d.inDate?(t.status==='ชำรุด'?'พร้อมใช้งาน':t.status):'ชำรุด';return t.status};
+const visibleTools=()=>TOOLS.filter(t=>!D.borrowed.has(t.k));
+const BORROWABLE=['กำลังใช้งาน','พร้อมใช้งาน'];
+const stKind=s=>({'พร้อมใช้งาน':'ok','กำลังใช้งาน':'info','ชำรุด':'bad','ไม่ทราบสถานะ':'idle','ยังไม่คืน':'warn','คืนแล้ว':'ok','ซ่อมแล้ว':'ok'}[s]||'idle');
+const badge=s=>`<span class="badge b-${stKind(s)}">${esc(s)}</span>`;
+const recStatus=(k,r)=>r.inDate?KINDS[k].done:KINDS[k].open;
+const isUser=()=>S.me&&S.me.role==='admin';
+const toolLabelSN=t=>t.sn?t.sn:`(ไม่มี S/N) ${[t.brand,t.model].filter(Boolean).join(' ')} · ${t.pou||'ไม่ระบุที่ใช้งาน'} · #${t.no}`;
+
+/* ---------- storage layer (shared db, falls back to this browser) ---------- */
+const LSK='tool-register-v1';
+const store={mode:'local',db:null,ls:{borrows:{},defects:{},config:{}},
+  lsGet(){try{return JSON.parse(localStorage.getItem(LSK))}catch(e){return null}},
+  lsSave(){try{localStorage.setItem(LSK,JSON.stringify(this.ls))}catch(e){}},
+  async init(onChange){
+    this.cb=onChange;
+    let db=null;
+    try{ if(window.claude&&claude.use){ db=await Promise.race([claude.use('db'),new Promise(r=>setTimeout(()=>r(null),12000))]); } }catch(e){db=null}
+    if(db){
+      this.mode='db';this.db=db;S.mode='db';
+      setTimeout(()=>{if(S.loading){S.loading=false;onChange();toast('เชื่อมต่อข้อมูลช้า ข้อมูลอาจยังไม่ครบ')}},10000);
+      const fail=()=>{S.loading=false;onChange()};
+      db.collection('borrows').onSnapshot(s=>{S.borrows=s.docs.map(d=>({...d.data(),id:d.id}));S.loading=false;onChange()},fail);
+      db.collection('defects').onSnapshot(s=>{S.defects=s.docs.map(d=>({...d.data(),id:d.id}));onChange()},fail);
+      db.doc('config/users').onSnapshot(s=>{if(s.exists&&Array.isArray(s.data().list))S.users=s.data().list;onChange()},fail);
+      db.doc('config/counters').onSnapshot(s=>{if(s.exists)S.counters={br:+s.data().br||0,dm:+s.data().dm||0};onChange()},fail);
+    }else{
+      this.mode='local';
+      let saved=this.lsGet();
+      if(!saved){saved={borrows:{},defects:{},config:{}};SEED_BORROWS.forEach(b=>saved.borrows[b.id]=b);}
+      this.ls=saved;this.lsSave();this.pull();S.loading=false;onChange();
+    }
+    S.mode=this.mode;
+  },
+  pull(){S.borrows=Object.values(this.ls.borrows).map(x=>({...x}));S.defects=Object.values(this.ls.defects).map(x=>({...x}));
+    const c=this.ls.config;if(c.users)S.users=c.users;if(c.counters)S.counters=c.counters;},
+  async put(col,id,data){
+    if(this.mode==='db'){await this.db.doc(col+'/'+id).set(data);return}
+    if(col==='config')this.ls.config[id==='users'?'users':'counters']=id==='users'?data.list:data;else this.ls[col][id]=data;
+    this.lsSave();this.pull();this.cb();
+  },
+  async del(col,id){
+    if(this.mode==='db'){await this.db.doc(col+'/'+id).delete();return}
+    delete this.ls[col][id];this.lsSave();this.pull();this.cb();
+  }};
+
+/* ---------- UI plumbing ---------- */
+let toastT;
+function toast(msg){const t=$('#toast');t.textContent=msg;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,3200)}
+const dlg=$('#dlg');
+function openDlg(html,wide){dlg.className=wide?'wide':'';dlg.innerHTML=html;if(!dlg.open)dlg.showModal()}
+function closeDlg(){if(dlg.open)dlg.close()}
+dlg.addEventListener('click',e=>{if(e.target===dlg)closeDlg()});
+function loadMe(){let id=null;try{id=localStorage.getItem('tool-register-user')}catch(e){}S.me=S.users.find(u=>u.id===id)||null}
+function saveMe(){try{if(S.me)localStorage.setItem('tool-register-user',S.me.id);else localStorage.removeItem('tool-register-user')}catch(e){}}
+
+const LOGO='<svg width="34" height="34" viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="15" fill="none" stroke="var(--accent)" stroke-width="2"/><path d="M6.5 22a11.5 11.5 0 0 1 21 0" fill="none" stroke="var(--line)" stroke-width="3" stroke-linecap="round"/><path d="M6.5 22a11.5 11.5 0 0 1 8-9.5" fill="none" stroke="var(--accent)" stroke-width="3" stroke-linecap="round"/><path d="M17 22l6-8" stroke="var(--ink)" stroke-width="2" stroke-linecap="round"/><circle cx="17" cy="22" r="2.2" fill="var(--ink)"/></svg>';
+
+/* ---------- routing / shells ---------- */
+const ROUTES=['overview','borrow','defect','database','users'];
+function routeFromHash(){const h=location.hash.replace('#','');return ROUTES.includes(h)?h:'overview'}
+window.addEventListener('hashchange',()=>{S.route=routeFromHash();if(S.route==='users'&&!isUser()){location.hash='overview';return}renderAll(true)});
+
+function renderTop(){
+  const el=$('#top');
+  if(!S.me){el.hidden=true;return}
+  el.hidden=false;
+  const openN=D.openB.length, defN=TOOLS.filter(t=>baseStatus(t)==='ชำรุด').length;
+  const tabs=[['overview','ภาพรวม',''],['borrow','เบิก-จ่าย',openN?`<span class="cnt hot">${openN}</span>`:''],['defect','ชำรุด',defN?`<span class="cnt bad">${defN}</span>`:''],['database','ฐานข้อมูลเครื่องมือ','']];
+  if(isUser())tabs.push(['users','ผู้ใช้งาน','']);
+  el.innerHTML=`<div class="top-row"><div class="brand">${LOGO}<div><h1>ทะเบียนเบิก-จ่ายเครื่องมือวัด</h1><p>Measuring Devices Issue &amp; Return Log</p></div></div>
+   <div class="me"><span class="chip" title="${S.mode==='db'?'ข้อมูลใช้ร่วมกันทุกคนที่เปิดแอพ':'ข้อมูลเก็บในเบราว์เซอร์เครื่องนี้เท่านั้น'}"><span class="dot ${S.mode==='db'?'':'local'}"></span>${S.mode==='db'?'ข้อมูลร่วม':'เครื่องนี้เท่านั้น'}</span>
+   <span class="chip"><b>${esc(S.me.name)}</b>${S.me.role==='admin'?' · ผู้ดูแล':' · ผู้ใช้งาน'}</span>
+   <button class="btn sm" data-a="logout">สลับผู้ใช้</button></div></div>
+   <nav class="tabs" aria-label="เมนูหลัก">${tabs.map(([r,l,c])=>`<a href="#${r}" ${S.route===r?'aria-current="page"':''}>${l}${c}</a>`).join('')}</nav>`;
+}
+
+function renderLogin(){
+  $('#top').hidden=true;
+  $('#main').innerHTML=`<section class="login">${LOGO.replace('width="34" height="34"','width="56" height="56"')}<h2>ทะเบียนเบิก-จ่ายเครื่องมือวัด</h2><p>เลือกผู้ใช้งานเพื่อเข้าสู่ระบบ</p>
+   <div class="who">${S.users.map(u=>`<button data-a="login" data-id="${esc(u.id)}"><span class="av">${esc([...u.name][0]||'?')}</span><span><span class="nm">${esc(u.name)}</span><br><span class="rl">${u.role==='admin'?'ผู้ดูแล · จัดการผู้ใช้งานได้':'ผู้ใช้งาน'}</span></span></button>`).join('')}</div>
+   <p class="hint" style="margin-top:16px">ชื่อผู้ใช้งานแก้ไขได้โดยผู้ดูแลที่เมนู “ผู้ใช้งาน”</p></section>`;
+}
+
+function renderAll(routeChanged){
+  derive();
+  if(S.loading){return}
+  if(!S.me){loadMe()}
+  if(!S.me){renderLogin();return}
+  if(S.route==='users'&&!isUser())S.route='overview';
+  renderTop();
+  const main=$('#main');
+  if(routeChanged||!$('#vb')){main.innerHTML=shell[S.route]();}
+  body[S.route]();
+}
+
+/* ---------- views ---------- */
+const shell={
+ overview:()=>`<div class="page-head"><div><h2>ภาพรวม</h2><p>สรุปรายการเบิก-จ่ายและสถานะเครื่องมือวัด ณ ${longD(todayISO())}</p></div><button class="btn primary" data-a="new" data-k="borrow">${ICON.plus}เบิกเครื่องมือ</button></div><div id="vb" style="display:grid;gap:16px"></div>`,
+ borrow:()=>`<div class="page-head"><div><h2>เบิก-จ่ายเครื่องมือวัด</h2><p>บันทึกการเบิก คืน แก้ไข ลบ และพิมพ์ใบเบิกแต่ละรายการ</p></div><button class="btn primary" data-a="new" data-k="borrow">${ICON.plus}เบิกเครื่องมือ</button></div>
+  <div class="toolbar"><div class="grow"><input class="search" id="bq" type="search" placeholder="ค้นหา รหัสเอกสาร ชื่อเครื่องมือ S/N ID ผู้เบิก…" value="${esc(S.bq)}"></div><div class="seg" id="bseg"></div></div><div id="vb"></div>`,
+ defect:()=>`<div class="page-head"><div><h2>เครื่องมือชำรุด</h2><p>บันทึกอุปกรณ์ที่ชำรุด เครื่องมือที่ชำรุดจะไม่แสดงให้เบิกจนกว่าจะบันทึกว่าซ่อมแล้ว</p></div><button class="btn primary" data-a="new" data-k="defect">${ICON.plus}บันทึกชำรุด</button></div>
+  <div class="toolbar"><div class="grow"><input class="search" id="dq" type="search" placeholder="ค้นหา ชื่อเครื่องมือ S/N ID ผู้แจ้ง…" value="${esc(S.dq)}"></div></div><div id="vb" style="display:grid;gap:18px"></div>`,
+ database:()=>`<div class="page-head"><div><h2>ฐานข้อมูลเครื่องมือ</h2><p>จากไฟล์ “บัญชีรายชื่อเครื่องมือวัด 19-12-69”</p></div></div>
+  <div class="toolbar"><div class="grow"><input class="search" id="kq" type="search" placeholder="ค้นหา ID, ชื่อ, ยี่ห้อ, รุ่น, S/N, จุดใช้งาน…" value="${esc(S.kq)}"></div>
+  <select class="sel" id="kcat" aria-label="หมวดหมู่"><option value="all">ทุกหมวด</option>${[...new Set(TOOLS.map(t=>t.cat))].map(c=>`<option ${S.kcat===c?'selected':''}>${esc(c)}</option>`).join('')}</select>
+  <select class="sel" id="kst" aria-label="สถานะ"><option value="all">ทุกสถานะ</option>${['พร้อมใช้งาน','กำลังใช้งาน','ชำรุด','ไม่ทราบสถานะ'].map(c=>`<option ${S.kst===c?'selected':''}>${c}</option>`).join('')}</select></div><div id="vb" style="display:grid;gap:12px"></div>`,
+ users:()=>`<div class="page-head"><div><h2>ผู้ใช้งาน</h2><p>ผู้ดูแล 1 คน และผู้ใช้งาน 2 คน แก้ไขชื่อได้ รายการเก่าจะคงชื่อเดิมที่บันทึกไว้</p></div></div><div id="vb"></div>`
+};
+
+function openRowHTML(b){
+  const t=TMAP.get(b.toolKey)||{};const days=dayDiff(b.outDate,todayISO());
+  return `<div class="row"><div><div class="t">${esc(b.toolName||t.name)}</div>
+   <div class="m"><span class="mono">${esc(b.id)}</span><span>S/N <span class="mono">${esc(b.sn||'—')}</span></span><span>ID <span class="mono">${esc(b.idNo||'—')}</span></span><span>ผู้เบิก ${esc(b.person)}</span><span>เบิก ${fmtD(b.outDate)} · ${days>0?days+' วันแล้ว':'วันนี้'}</span>${b.useAt?`<span>ใช้งานที่ ${esc(b.useAt)}</span>`:''}</div></div>
+   <div class="acts"><button class="btn sm" data-a="print" data-id="${esc(b.id)}">${ICON.print}พิมพ์</button><button class="btn sm" data-a="edit" data-k="borrow" data-id="${esc(b.id)}">แก้ไข</button><button class="btn sm primary" data-a="return" data-id="${esc(b.id)}">บันทึกคืน</button></div></div>`;
+}
+function defRows(){ // currently defective tools (baseline Excel status + open records)
+  return TOOLS.filter(t=>baseStatus(t)==='ชำรุด').map(t=>{const d=D.latest.get(t.k);return {t,rec:d&&!d.inDate?d:null,borrowed:D.borrowed.has(t.k)}});
+}
+const body={
+ overview(){
+  const all=S.borrows.length,open=D.openB.length,vis=visibleTools().length,def=defRows();
+  const openSorted=[...D.openB].sort((a,b)=>a.outDate.localeCompare(b.outDate));
+  $('#vb').innerHTML=`<div class="tiles">
+   <a class="tile acc" href="#borrow" data-f="all"><div class="l">รายการทั้งหมด</div><div class="v">${all}</div><div class="s">ใบเบิกที่บันทึกไว้</div></a>
+   <a class="tile warn" href="#borrow" data-f="open"><div class="l">ยังไม่คืน</div><div class="v">${open}</div><div class="s">เครื่องมือที่อยู่ระหว่างเบิก</div></a>
+   <a class="tile good" href="#borrow" data-f="done"><div class="l">คืนแล้ว</div><div class="v">${all-open}</div><div class="s">รับคืนเรียบร้อย</div></a>
+   <a class="tile" href="#database"><div class="l">เครื่องมือวัดในฐานข้อมูล</div><div class="v">${vis}</div><div class="s">ทั้งหมด ${TOOLS.length} · ถูกยืมอยู่ ${D.borrowed.size}</div></a>
+   <a class="tile bad" href="#defect"><div class="l">ชำรุด</div><div class="v">${def.length}</div><div class="s">รอซ่อม / รอดำเนินการ</div></a></div>
+  <div class="cols"><section class="panel"><header><h3>รายการที่ยังไม่คืน</h3><a href="#borrow" data-f="open">ดูทั้งหมด</a></header>
+   <div class="rows">${openSorted.length?openSorted.map(openRowHTML).join(''):'<div class="empty"><b>ไม่มีรายการค้างคืน</b>เครื่องมือทุกชิ้นอยู่ที่คลังแล้ว</div>'}</div></section>
+   <section class="panel"><header><h3>อุปกรณ์ที่ชำรุด</h3><a href="#defect">ดูทั้งหมด</a></header>
+   <div class="rows">${def.length?def.slice(0,8).map(x=>`<div class="row"><div><div class="t">${esc(x.t.name)}</div><div class="m"><span>S/N <span class="mono">${esc(x.t.sn||'—')}</span></span><span>ID <span class="mono">${esc(x.t.id||'—')}</span></span>${x.t.note?`<span>${esc(x.t.note)}</span>`:''}</div></div>${badge('ชำรุด')}</div>`).join('')+(def.length>8?`<div class="row"><span class="hint">และอีก ${def.length-8} รายการ</span></div>`:''):'<div class="empty"><b>ไม่มีเครื่องมือชำรุด</b></div>'}</div></section></div>`;
+ },
+ borrow(){
+  const q=S.bq.trim().toLowerCase();const open=S.borrows.filter(b=>!b.inDate).length;
+  $('#bseg').innerHTML=[['all','ทั้งหมด',S.borrows.length],['open','ยังไม่คืน',open],['done','คืนแล้ว',S.borrows.length-open]].map(([k,l,n])=>`<button data-a="bf" data-f="${k}" aria-pressed="${S.bf===k}">${l} ${n}</button>`).join('');
+  const rows=S.borrows.filter(b=>S.bf==='all'||(S.bf==='open')===!b.inDate).filter(b=>!q||[b.id,b.toolName,b.sn,b.idNo,b.person,b.useAt,b.note].join(' ').toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id));
+  $('#vb').innerHTML=recTable('borrow',rows,'ยังไม่มีรายการเบิก','กด “เบิกเครื่องมือ” เพื่อบันทึกรายการแรก');
+ },
+ defect(){
+  const q=S.dq.trim().toLowerCase();const def=defRows().filter(x=>!q||[x.t.name,x.t.sn,x.t.id,x.t.note,x.rec&&x.rec.person,x.rec&&x.rec.id].join(' ').toLowerCase().includes(q));
+  const hist=[...S.defects].filter(b=>!q||[b.id,b.toolName,b.sn,b.idNo,b.person,b.note].join(' ').toLowerCase().includes(q)).sort((a,b)=>b.id.localeCompare(a.id));
+  $('#vb').innerHTML=`<section><h3 style="margin:0 0 8px">อุปกรณ์ที่ชำรุดขณะนี้ <span class="chip">${def.length}</span></h3>
+   <div class="tbl-wrap"><table class="t"><thead><tr><th>ID No</th><th>ชื่อเครื่องมือ</th><th>S/N</th><th>ใช้งานที่</th><th>ที่มา</th><th>หมายเหตุ</th><th></th></tr></thead><tbody>
+   ${def.length?def.map(x=>`<tr><td class="nw mono">${dash(x.t.id)}</td><td class="wide">${esc(x.t.name)}${x.borrowed?'<span class="flag" style="color:var(--warn);background:var(--warn-bg)">ถูกยืมอยู่</span>':''}<span class="sub">${esc([x.t.brand,x.t.model].filter(Boolean).join(' '))}</span></td><td class="nw mono">${dash(x.t.sn)}</td><td>${dash(x.t.pou)}</td>
+   <td class="nw">${x.rec?`<span class="mono">${esc(x.rec.id)}</span><span class="sub">แจ้งโดย ${esc(x.rec.person)} · ${fmtD(x.rec.outDate)}</span>`:'<span class="sub" style="display:inline">ฐานข้อมูล Excel</span>'}</td>
+   <td class="wide">${dash(x.rec&&x.rec.note||x.t.note)}</td>
+   <td class="acts">${x.rec?`<button class="btn sm" data-a="edit" data-k="defect" data-id="${esc(x.rec.id)}">แก้ไข</button>`:`<button class="btn sm" data-a="new" data-k="defect" data-tool="${esc(x.t.k)}">ลงบันทึก</button>`}</td></tr>`).join(''):'<tr><td colspan="7"><div class="empty"><b>ไม่มีเครื่องมือชำรุด</b></div></td></tr>'}
+   </tbody></table></div></section>
+   <section><h3 style="margin:0 0 8px">ประวัติบันทึกการชำรุด <span class="chip">${S.defects.length}</span></h3>${recTable('defect',hist,'ยังไม่มีบันทึกชำรุด','กด “บันทึกชำรุด” เพื่อเพิ่มรายการ')}</section>`;
+ },
+ database(){
+  const q=S.kq.trim().toLowerCase();
+  const rows=visibleTools().filter(t=>S.kcat==='all'||t.cat===S.kcat).filter(t=>S.kst==='all'||baseStatus(t)===S.kst)
+    .filter(t=>!q||[t.id,t.name,t.brand,t.model,t.sn,t.pou,t.note,t.cat].join(' ').toLowerCase().includes(q));
+  const today=todayISO();
+  const hidden=[...D.borrowed.values()];
+  $('#vb').innerHTML=`<div class="note-bar">${ICON.info}<div>เครื่องมือที่ถูกยืมจะถูกซ่อนจากฐานข้อมูลนี้ และกลับมาแสดงเมื่อบันทึกคืนแล้ว · แสดง <b class="num">${rows.length}</b> จาก <b class="num">${visibleTools().length}</b> รายการ</div></div>
+  ${hidden.length?`<details class="hid"><summary>ซ่อนอยู่เพราะถูกยืม ${hidden.length} รายการ</summary><ul>${hidden.map(b=>`<li>${esc(b.toolName)} · S/N ${esc(b.sn||'—')} · ผู้เบิก ${esc(b.person)} (${esc(b.id)})</li>`).join('')}</ul></details>`:''}
+  <div class="tbl-wrap"><table class="t"><thead><tr><th>ลำดับ</th><th>ID No</th><th>ชื่อเครื่องมือ</th><th>S/N Number</th><th>ใช้งานที่</th><th>Resolution</th><th>Max. Cap.</th><th>Cal. Date</th><th>Due Date</th><th>สถานะ</th><th>หมายเหตุ</th></tr></thead><tbody>
+  ${rows.length?rows.map(t=>{const od=t.due&&t.due<today;return `<tr><td class="nw num">${t.no}</td><td class="nw mono">${dash(t.id)}</td><td class="wide">${esc(t.name)}<span class="sub">${esc([t.brand,t.model].filter(Boolean).join(' · '))} · ${esc(t.cat)}</span></td><td class="nw mono">${dash(t.sn)}</td><td class="nw">${dash(t.pou)}</td><td class="nw">${dash(t.res)}</td><td class="nw">${dash(t.cap)}</td><td class="nw num">${fmtD(t.cal)}</td><td class="nw num">${fmtD(t.due)}${od?'<span class="flag">เกินกำหนด</span>':''}</td><td class="nw">${badge(baseStatus(t))}</td><td class="wide">${dash(t.note)}</td></tr>`}).join(''):'<tr><td colspan="11"><div class="empty"><b>ไม่พบรายการ</b>ลองเปลี่ยนคำค้นหรือตัวกรอง</div></td></tr>'}
+  </tbody></table></div>`;
+ },
+ users(){
+  if(document.activeElement&&document.activeElement.dataset&&document.activeElement.dataset.uid)return;
+  $('#vb').innerHTML=`<div class="panel"><div class="rows">${S.users.map(u=>`<div class="row" style="grid-template-columns:auto minmax(0,1fr) auto"><span class="av">${esc([...u.name][0]||'?')}</span>
+   <div class="fld"><label for="un-${esc(u.id)}">${u.role==='admin'?'ผู้ดูแล':'ผู้ใช้งาน'}</label><input id="un-${esc(u.id)}" data-uid="${esc(u.id)}" value="${esc(u.name)}" maxlength="40"></div>
+   <button class="btn sm primary" data-a="saveuser" data-id="${esc(u.id)}">บันทึกชื่อ</button></div>`).join('')}</div></div>
+   <p class="hint" id="uerr" style="margin-top:10px">ผู้ใช้งานที่กำลังใช้งานอยู่จะเห็นชื่อใหม่ทันที ชื่อที่บันทึกไว้ในใบเบิกเก่าจะไม่เปลี่ยน</p>`;
+ }
+};
+
+function recTable(kind,rows,e1,e2){
+  const K=KINDS[kind];
+  return `<div class="tbl-wrap"><table class="t"><thead><tr><th>รหัสเอกสาร</th><th>ชื่อเครื่องมือ</th><th>S/N Number</th><th>ID No</th><th>ใช้งานที่</th><th>${K.person}</th><th>${K.out}</th><th>${kind==='borrow'?'วันที่คืน':'วันที่ซ่อมเสร็จ'}</th><th>สถานะ</th><th>หมายเหตุ</th><th></th></tr></thead><tbody>
+  ${rows.length?rows.map(b=>`<tr><td class="nw mono">${esc(b.id)}</td><td class="wide">${esc(b.toolName)}</td><td class="nw mono">${dash(b.sn)}</td><td class="nw mono">${dash(b.idNo)}</td><td>${dash(b.useAt)}</td><td class="nw">${esc(b.person)}</td><td class="nw num">${fmtD(b.outDate)}</td><td class="nw num">${fmtD(b.inDate)}</td><td class="nw">${badge(recStatus(kind,b))}</td><td class="wide">${dash(b.note)}</td>
+   <td class="acts">${kind==='borrow'?`<button class="btn sm" data-a="print" data-id="${esc(b.id)}" title="พิมพ์ใบเบิก">${ICON.print}พิมพ์</button>`:''}<button class="btn sm" data-a="edit" data-k="${kind}" data-id="${esc(b.id)}">แก้ไข</button></td></tr>`).join(''):`<tr><td colspan="11"><div class="empty"><b>${e1}</b>${e2}</div></td></tr>`}</tbody></table></div>`;
+}
+
+/* ---------- record form ---------- */
+let F=null; // current form context
+function nextCode(kind){
+  const K=KINDS[kind];const key=kind==='borrow'?'br':'dm';
+  const max=Math.max(0,...(kind==='borrow'?S.borrows:S.defects).map(r=>+r.id.split('-')[1]||0));
+  return `${K.prefix}-${pad(Math.max(S.counters[key]||0,max)+1)}`;
+}
+function eligible(kind,t,ownKey){
+  if(t.k===ownKey)return true;
+  if(kind==='borrow')return !D.borrowed.has(t.k)&&BORROWABLE.includes(baseStatus(t));
+  const d=D.latest.get(t.k);return !(d&&!d.inDate);
+}
+function openForm(kind,id,presetTool){
+  const K=KINDS[kind];const list=kind==='borrow'?S.borrows:S.defects;
+  const rec=id?list.find(r=>r.id===id):null;
+  const tool=presetTool||(rec&&rec.toolKey)||'';
+  F={kind,id:rec?rec.id:nextCode(kind),isNew:!rec,ownKey:rec?rec.toolKey:null,confirmDel:false};
+  const d=rec||{useAt:'',person:S.me.name,outDate:todayISO(),inDate:'',note:''};
+  const people=[...new Set([...S.users.map(u=>u.name),...S.borrows.map(b=>b.person),...S.defects.map(b=>b.person)].filter(Boolean))];
+  const names=[...new Set(TOOLS.map(t=>t.name))];
+  openDlg(`<form id="rf" novalidate><div class="dlg-h"><h3>${rec?'แก้ไข':''}${K.title}<span class="code">${esc(F.id)}</span></h3><button type="button" class="btn sm" data-a="close">ปิด</button></div>
+  <div class="dlg-b" style="display:grid;gap:14px"><div class="grid2">
+   <div class="fld"><label class="req" for="f-name">ชื่อเครื่องมือ</label><select id="f-name"></select></div>
+   <div class="fld"><label class="req" for="f-sn">S/N Number</label><select id="f-sn"></select></div>
+   <div class="fld"><label for="f-id">ID No (จากฐานข้อมูล)</label><input id="f-id" readonly value="—"></div>
+   <div class="fld"><label for="f-use">ใช้งานที่</label><input id="f-use" value="${esc(d.useAt)}" placeholder="เช่น ห้องชำแหละ"></div>
+   <div class="fld"><label class="req" for="f-person">${K.person}</label><input id="f-person" list="people" value="${esc(d.person)}" autocomplete="off"><datalist id="people">${people.map(p=>`<option value="${esc(p)}">`).join('')}</datalist></div>
+   <div class="fld"><label class="req" for="f-out">${K.out}</label><input id="f-out" type="date" value="${esc(d.outDate)}"></div>
+   <div class="fld"><label for="f-in">${K.inn}</label><input id="f-in" type="date" value="${esc(d.inDate)}"></div>
+   <div class="fld"><span>สถานะ (อัตโนมัติ)</span><div id="f-st" style="padding:6px 0"></div></div>
+   <div class="fld full"><label for="f-note">${K.noteL}</label><textarea id="f-note">${esc(d.note)}</textarea></div></div>
+   <div id="tinfo" class="tinfo" hidden></div><div class="err" id="ferr" role="alert"></div></div>
+  <div class="dlg-f">${rec?`<button type="button" class="btn danger sp" data-a="del">ลบรายการ</button>`:''}<button type="button" class="btn" data-a="close">ยกเลิก</button>
+   ${kind==='borrow'?`<button type="submit" class="btn" data-a="save-print">${ICON.print}บันทึกและพิมพ์</button>`:''}<button type="submit" class="btn primary" data-a="save">บันทึก</button></div></form>`);
+  // fill name select
+  const selN=$('#f-name');const curName=tool?TMAP.get(tool).name:'';
+  selN.innerHTML='<option value="">— เลือกเครื่องมือ —</option>'+names.map(n=>{const c=TOOLS.filter(t=>t.name===n&&eligible(kind,t,F.ownKey)).length;return `<option value="${esc(n)}" ${c?'':'disabled'} ${n===curName?'selected':''}>${esc(n)} (${kind==='borrow'?'ว่าง':'เลือกได้'} ${c})</option>`}).join('');
+  fillSN(tool);syncForm();
+}
+function fillSN(sel){
+  const kind=F.kind,name=$('#f-name').value;const s=$('#f-sn');
+  const opts=TOOLS.filter(t=>t.name===name&&eligible(kind,t,F.ownKey));
+  let pick=sel&&opts.find(t=>t.k===sel)?sel:(opts.length===1?opts[0].k:'');
+  s.innerHTML=`<option value="">${name?'— เลือก S/N —':'เลือกชื่อเครื่องมือก่อน'}</option>`+opts.map(t=>`<option value="${t.k}" ${t.k===pick?'selected':''}>${esc(toolLabelSN(t))}</option>`).join('');
+  s.disabled=!name;
+}
+function syncForm(){
+  const k=$('#f-sn').value,t=k&&TMAP.get(k);const K=KINDS[F.kind];
+  $('#f-id').value=t&&t.id?t.id:'—';
+  const info=$('#tinfo');
+  if(t){const od=t.due&&t.due<todayISO();info.hidden=false;info.className='tinfo'+(od?' warn':'');
+    info.textContent=`${[t.brand,t.model].filter(Boolean).join(' · ')||'—'} · Cal. ${fmtD(t.cal)} · Due ${fmtD(t.due)}${od?' (เกินกำหนดสอบเทียบ)':''}${t.pou?' · ที่ใช้งานเดิม: '+t.pou:''}`;
+    if(F.isNew&&F.lastTool!==k&&!$('#f-use').value&&t.pou)$('#f-use').value=t.pou;}
+  else info.hidden=true;
+  F.lastTool=k;
+  $('#f-st').innerHTML=badge($('#f-in').value?K.done:K.open);
+}
+async function saveForm(andPrint){
+  const K=KINDS[F.kind];const g=i=>$('#'+i).value.trim();
+  const key=$('#f-sn').value,t=key&&TMAP.get(key);
+  let err='';
+  if(!g('f-name'))err='กรุณาเลือกชื่อเครื่องมือ';else if(!t)err='กรุณาเลือก S/N Number';
+  else if(!g('f-person'))err=`กรุณาระบุ${K.person}`;else if(!g('f-out'))err=`กรุณาระบุ${K.out}`;
+  else if(g('f-in')&&g('f-in')<g('f-out'))err=`${K.inn.split(' /')[0]}ต้องไม่ก่อน${K.out}`;
+  if(err){$('#ferr').textContent=err;return}
+  const rec={id:F.id,toolKey:key,toolName:t.name,sn:t.sn,idNo:t.id,useAt:g('f-use'),person:g('f-person'),outDate:g('f-out'),inDate:g('f-in'),note:g('f-note'),updatedBy:S.me.name};
+  try{
+    await store.put(K.col,F.id,rec);
+    if(F.isNew){const ck=F.kind==='borrow'?'br':'dm';const c={...S.counters};c[ck]=+F.id.split('-')[1];await store.put('config','counters',c)}
+    toast(`บันทึก ${F.id} แล้ว`);closeDlg();
+    if(andPrint)openPrint(F.id);
+  }catch(e){$('#ferr').textContent='บันทึกไม่สำเร็จ อาจไม่มีสิทธิ์เขียนข้อมูล ('+(e&&e.code||'error')+')'}
+}
+async function deleteRec(btn){
+  if(!F.confirmDel){F.confirmDel=true;btn.textContent='กดอีกครั้งเพื่อยืนยันการลบ';btn.classList.add('confirm');setTimeout(()=>{if(btn.isConnected){F.confirmDel=false;btn.textContent='ลบรายการ';btn.classList.remove('confirm')}},4000);return}
+  try{await store.del(KINDS[F.kind].col,F.id);toast(`ลบ ${F.id} แล้ว`);closeDlg()}catch(e){$('#ferr').textContent='ลบไม่สำเร็จ'}
+}
+
+/* ---------- print form (replica of แบบฟอร์มการเบิกเครื่องมือวัด.xlsx, updated template) ---------- */
+const ITEMS=['ขนาด 7.5 กิโลกรัม (7.5kg)','ขนาด 15 กิโลกรัม (15kg)','ขนาด 150 กิโลกรัม (150kg)','เทอร์โมมิเตอร์ (THERMOMETER)','อินฟราเรด (INFRARED THERMOMETER)','ตุ้มน้ำหนัก (10kg)','ตุ้มน้ำหนัก (20kg)','นาฬิกาจับเวลา (Stop Watch)'];
+const BLANK_ROWS=3; // template keeps 3 empty rows for other tools
+function catIndex(n){
+  if(/infrared/i.test(n))return 4; if(/thermometer/i.test(n))return 3; if(/stop\s*watch/i.test(n))return 7;
+  const m=n.match(/ตุ้มน้ำหนัก\s*(\d+)\s*กก/); if(m){const x={10:5,20:6}[+m[1]];return x===undefined?8:x}
+  if(/7\.5\s*kg/i.test(n))return 0; if(/(^|[^\d.])150\s*kg/i.test(n))return 2; if(/(^|[^\d.])15\s*kg/i.test(n))return 1; return 8;
+}
+const PF_CSS=`.pf{--k:.8;width:190mm;margin:0 auto;background:#fff;color:#000;font-family:'Angsana New','Angsana UPC','Sarabun',Tahoma,sans-serif;font-size:calc(14pt*var(--k));line-height:1.15}
+.pf table{width:100%;border-collapse:collapse;table-layout:fixed}
+.pf td{padding:0 2mm;vertical-align:middle;overflow-wrap:anywhere}
+.pf td.b{border:1px solid #000}.pf .c{text-align:center}.pf .r{text-align:right}.pf .l{text-align:left}.pf .bd{font-weight:700}
+.pf .ttl{font-size:calc(20pt*var(--k));font-weight:700;text-align:center}
+.pf .h16{font-size:calc(16pt*var(--k));font-weight:700}
+.pf .hd{background:#d9e1f2;font-weight:700;text-align:center}
+.pf .tot{background:#f2f2f2;font-weight:700;border:1px solid #000;border-bottom:3px double #000}
+.pf .f{display:inline-block;min-width:34mm;border-bottom:1px dotted #000;padding:0 1.5mm;text-align:center}
+.pf .f.w{min-width:52mm}.pf .f.s{min-width:22mm}.pf .f.m{min-width:44mm}
+.pf .dots{letter-spacing:0}.pf .nw{white-space:nowrap}.pf .sig{font-size:calc(13pt*var(--k));white-space:nowrap;padding:0}
+.pf .bx{font-size:calc(16pt*var(--k))}`;
+const dots=n=>'.'.repeat(n);
+const pfVal=(v,c='')=>v?`<span class="f ${c}">${esc(v)}</span>`:`<span class="dots">${dots(c==='w'?42:c==='s'?18:30)}</span>`;
+function formHTML(r){
+  const ci=catIndex(r.toolName||'');
+  const row=(label,on,extraName)=>`<tr style="height:25.95pt"><td class="b bd l">${label}</td><td class="b c bx">${on?'☑':'☐'}</td><td class="b c nw">${on?esc(r.idNo||'—'):''}</td><td class="b l">${on?esc(r.sn||'—'):''}</td><td class="b c">${on?'1':''}</td><td class="b l">${on?esc(r.note||''):''}</td></tr>`;
+  let rows=ITEMS.map((l,i)=>row(esc(l),i===ci)).join('');
+  for(let i=0;i<BLANK_ROWS;i++)rows+=row(i===0&&ci===8?esc(r.toolName):'',i===0&&ci===8);
+  return `<div class="pf"><table><colgroup><col style="width:25.5%"><col style="width:8%"><col style="width:11%"><col style="width:28%"><col style="width:9.5%"><col style="width:18%"></colgroup>
+  <tr style="height:30pt"><td class="ttl" colspan="6">แบบฟอร์มการเบิกเครื่องมือวัด</td></tr>
+  <tr style="height:24pt"><td class="h16" colspan="4">วันที่เบิก ${r.outDate?`<span class="f">${esc(longD(r.outDate))}</span>`:'<span class="dots">'+dots(30)+'</span>'}</td><td class="h16" colspan="2">รหัสเอกสาร: <span class="f s">${esc(r.id)}</span></td></tr>
+  <tr style="height:24pt"><td class="h16" colspan="4">ชื่อผู้เบิก: ${pfVal(r.person,'w')} แผนก <span class="dots">${dots(22)}</span></td><td class="h16" colspan="2">จุดใช้งาน: ${pfVal(r.useAt,'s')}</td></tr>
+  <tr style="height:24pt"><td class="h16" colspan="6" style="font-size:calc(14pt*var(--k));white-space:nowrap">ลักษณะการเบิก: ☐ เบิกใช้ประจำ &nbsp; ☐ เบิกยืม (กำหนดคืน: ....../....../........) &nbsp; โทร. ....................</td></tr>
+  <tr style="height:25.95pt"><td class="b hd">เครื่องมือวัด</td><td class="b hd">เลือก</td><td class="b hd">ID NO.</td><td class="b hd">รหัสเครื่องมือ (Asset No.)</td><td class="b hd">จำนวน (เครื่อง)</td><td class="b hd">หมายเหตุ</td></tr>
+  ${rows}
+  <tr style="height:25.95pt"><td class="tot r" colspan="4">รวมจำนวนเครื่องมืดวัดที่เบิกทั้งหมด</td><td class="tot c">1</td><td class="tot l">เครื่อง</td></tr>
+  <tr style="height:10pt"><td colspan="6"></td></tr>
+  <tr style="height:24pt"><td class="bd" colspan="6">ตรวจเช็กก่อนรับของ: &nbsp; ☐ เครื่องเปิดไม่ติด &nbsp;&nbsp; ☐ ป้ายสอบเทียบหมดอายุ &nbsp;&nbsp; ☐ สายชาร์จ/อุปกรณ์ไม่ครบ</td></tr>
+  <tr style="height:12pt"><td colspan="6"></td></tr>
+  <tr style="height:25.95pt"><td colspan="2" class="c sig">ลงชื่อผู้รับผิดชอบ: ..................</td><td></td><td class="c sig">ลงชื่อผู้อนุมัติ: ...................</td><td colspan="2" class="c sig">ลงชื่อผู้จ่ายของ: ...............</td></tr>
+  <tr style="height:22pt"><td colspan="2" class="c sig">(......................................)</td><td></td><td class="c sig">(......................................)</td><td colspan="2" class="c sig">(.......................................)</td></tr>
+  <tr style="height:22pt"><td colspan="2" class="c sig">วันที่ ....../....../........</td><td></td><td class="c sig">วันที่ ....../....../........</td><td colspan="2" class="c sig">วันที่ ....../....../........</td></tr>
+  </table></div>`;
+}
+// Angsana New is used when installed; otherwise Sarabun at 80% so the layout keeps the same proportions
+const FONT_JS=`function pfFit(){var c=document.createElement('canvas').getContext('2d'),t='ทดสอบ Test 123';c.font='72px monospace';var a=c.measureText(t).width;c.font='72px "Angsana New",monospace';var ok=c.measureText(t).width!==a;document.querySelectorAll('.pf').forEach(function(e){e.style.setProperty('--k',ok?1:.8)})}`;
+new Function(FONT_JS+';window.pfFit=pfFit')();
+function printDoc(r){
+  return `<!doctype html><html lang="th"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${esc(r.id)} ใบเบิกเครื่องมือวัด</title>
+<link href="https://fonts.googleapis.com/css2?family=Sarabun:wght@400;600;700&display=swap" rel="stylesheet"><style>@page{size:A4 portrait;margin:12mm}body{margin:0;padding:8mm 0;background:#fff}${PF_CSS}@media print{body{padding:0}}</style></head><body>${formHTML(r)}<script>${FONT_JS}\nwindow.addEventListener('load',function(){pfFit();setTimeout(function(){window.print()},600)})<\/script></body></html>`;
+}
+const STANDALONE=!window.claude;
+function openPrint(id){
+  const r=S.borrows.find(b=>b.id===id);if(!r)return;
+  openDlg(`<style>${PF_CSS}</style><div class="dlg-h"><h3>พิมพ์ใบเบิก<span class="code">${esc(r.id)}</span></h3><button class="btn sm" data-a="close">ปิด</button></div>
+  <div class="dlg-b" style="display:grid;gap:12px"><div class="sheet-wrap">${formHTML(r)}</div>
+  <p class="hint">${STANDALONE?'กด “พิมพ์” เพื่อเปิดหน้าต่างพิมพ์ (A4 แนวตั้ง) หรือบันทึกเป็นไฟล์ HTML ไว้พิมพ์ภายหลัง':'กด “บันทึกไฟล์เพื่อพิมพ์” แล้วเปิดไฟล์ที่ได้ หน้าต่างพิมพ์ (A4 แนวตั้ง) จะเปิดขึ้นเองโดยอัตโนมัติ'} ช่องแผนก ลักษณะการเบิก โทร. และลายเซ็นเว้นไว้ให้เขียนด้วยมือ</p></div>
+  <div class="dlg-f"><button class="btn" data-a="close">ปิด</button><button class="btn ${STANDALONE?'':'primary'}" data-a="dl" data-id="${esc(r.id)}">บันทึกไฟล์เพื่อพิมพ์</button>${STANDALONE?`<button class="btn primary" data-a="doprint" data-id="${esc(r.id)}">${ICON.print}พิมพ์</button>`:''}</div>`,true);
+  window.pfFit();
+}
+function directPrint(id){
+  const r=S.borrows.find(b=>b.id===id);if(!r)return;
+  let root=$('#printroot');if(!root){root=document.createElement('div');root.id='printroot';document.body.appendChild(root)}
+  root.innerHTML=`<style>${PF_CSS}</style>${formHTML(r)}`;window.pfFit();
+  const clear=()=>{root.innerHTML='';window.removeEventListener('afterprint',clear)};window.addEventListener('afterprint',clear);
+  window.print();
+}
+let DL;
+async function saveFile(id){
+  const r=S.borrows.find(b=>b.id===id);if(!r)return;
+  const name=`${r.id} ใบเบิกเครื่องมือวัด.html`,html=printDoc(r);
+  if(DL===undefined){try{DL=window.claude&&claude.use?await claude.use('downloads'):null}catch(e){DL=null}}
+  if(DL){try{await DL.save({filename:name,data:html});toast('บันทึกไฟล์แล้ว เปิดไฟล์เพื่อสั่งพิมพ์')}catch(e){if(!e||e.code!=='declined')toast('บันทึกไฟล์ไม่สำเร็จ')}return}
+  const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([html],{type:'text/html'}));a.download=name;document.body.appendChild(a);a.click();a.remove();toast('ดาวน์โหลดไฟล์แล้ว');
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',async e=>{
+  const tile=e.target.closest('a[data-f]');
+  if(tile){S.bf=tile.dataset.f}
+  const b=e.target.closest('[data-a]');if(!b)return;
+  const a=b.dataset.a,id=b.dataset.id;
+  if(a==='login'){S.me=S.users.find(u=>u.id===id);saveMe();S.route=routeFromHash();renderAll(true)}
+  else if(a==='logout'){S.me=null;saveMe();renderAll(true)}
+  else if(a==='new')openForm(b.dataset.k,null,b.dataset.tool);
+  else if(a==='edit')openForm(b.dataset.k,id);
+  else if(a==='close')closeDlg();
+  else if(a==='print')openPrint(id);
+  else if(a==='dl')saveFile(id);
+  else if(a==='doprint')directPrint(id);
+  else if(a==='bf'){S.bf=b.dataset.f;body.borrow()}
+  else if(a==='del')deleteRec(b);
+  else if(a==='return'){const r=S.borrows.find(x=>x.id===id);if(r){try{await store.put('borrows',id,{...r,inDate:todayISO(),updatedBy:S.me.name});toast(`บันทึกคืน ${id} แล้ว`)}catch(er){toast('บันทึกไม่สำเร็จ')}}}
+  else if(a==='saveuser'){
+    const inp=$(`[data-uid="${CSS.escape(id)}"]`),name=inp.value.trim();
+    if(!name){toast('ชื่อต้องไม่ว่าง');return}
+    if(S.users.some(u=>u.id!==id&&u.name===name)){toast('ชื่อนี้ซ้ำกับผู้ใช้งานอื่น');return}
+    const list=S.users.map(u=>u.id===id?{...u,name}:u);
+    try{await store.put('config','users',{list});if(S.me&&S.me.id===id)S.me={...S.me,name};toast('บันทึกชื่อแล้ว');renderAll(false)}catch(er){toast('บันทึกไม่สำเร็จ')}
+  }
+});
+document.addEventListener('submit',e=>{
+  if(e.target.id!=='rf')return;e.preventDefault();
+  saveForm(e.submitter&&e.submitter.dataset.a==='save-print');
+});
+document.addEventListener('input',e=>{
+  const id=e.target.id;
+  if(id==='bq'){S.bq=e.target.value;body.borrow()}
+  else if(id==='dq'){S.dq=e.target.value;body.defect()}
+  else if(id==='kq'){S.kq=e.target.value;body.database()}
+  else if(id==='f-in'||id==='f-out')syncForm();
+});
+document.addEventListener('change',e=>{
+  const id=e.target.id;
+  if(id==='kcat'){S.kcat=e.target.value;body.database()}
+  else if(id==='kst'){S.kst=e.target.value;body.database()}
+  else if(id==='f-name'){fillSN('');syncForm()}
+  else if(id==='f-sn')syncForm();
+});
+
+/* ---------- boot ---------- */
+S.route=routeFromHash();
+store.init(()=>{ if(!S.loading)loadMeOnce(); renderAll(false); }).catch(()=>{S.loading=false;renderAll(false)});
+let meLoaded=false;function loadMeOnce(){if(!meLoaded){meLoaded=true;loadMe()}}
+// refresh date-dependent text after midnight
+setInterval(()=>{if(S.me&&!dlg.open)renderAll(false)},600000);
+window.__app={S,store,derive,openForm};
+})();
+</script>
